@@ -1,0 +1,266 @@
+package com.kerim.tivi.ui
+
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.view.Gravity
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import coil.load
+import com.kerim.tivi.data.Episode
+import com.kerim.tivi.data.VodItem
+import com.kerim.tivi.data.VodRepo
+import com.kerim.tivi.data.fmtTime
+import kotlinx.coroutines.launch
+
+/** Detail page for a movie or a series. "Fortsetzen" always comes first. */
+class DetailActivity : AppCompatActivity() {
+    private lateinit var item: VodItem
+    private lateinit var backdrop: ImageView
+    private lateinit var poster: ImageView
+    private lateinit var titleView: TextView
+    private lateinit var meta: TextView
+    private lateinit var buttons: LinearLayout
+    private lateinit var plot: TextView
+    private lateinit var people: TextView
+    private lateinit var seasonBox: LinearLayout
+    private lateinit var seasonRow: LinearLayout
+    private lateinit var epList: LinearLayout
+    private var episodes: List<Episode> = emptyList()
+    private var season = 1
+    private var trailer = ""
+    private var seriesLoaded = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val kind = intent.getStringExtra("kind") ?: "movie"
+        val id = intent.getStringExtra("id") ?: run { finish(); return }
+        item = find(kind, id) ?: VodItem(id, intent.getStringExtra("name") ?: "", intent.getStringExtra("img") ?: "", "", "", "", kind)
+
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(30)) }
+
+        // Backdrop with back button
+        val w = resources.displayMetrics.widthPixels
+        val top = FrameLayout(this).apply { setBackgroundColor(C.cell) }
+        backdrop = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        top.addView(backdrop, FrameLayout.LayoutParams(MATCH, MATCH))
+        top.addView(android.view.View(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(C.bg, Color.TRANSPARENT))
+        }, FrameLayout.LayoutParams(MATCH, w * 9 / 32, Gravity.BOTTOM))
+        val back = iconButton("back") { finish() }.apply { background = round(this@DetailActivity, Color.parseColor("#88000000"), 22) }
+        top.addView(back, FrameLayout.LayoutParams(dp(44), dp(44)).apply { setMargins(dp(8), dp(8), 0, 0) })
+        col.addView(top, lp(MATCH, w * 9 / 16))
+
+        // Poster + title
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(16), 0, dp(16), 0) }
+        val pFrame = FrameLayout(this).apply { background = round(this@DetailActivity, C.panel, 8); clipToOutline = true }
+        poster = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        pFrame.addView(poster, FrameLayout.LayoutParams(MATCH, MATCH))
+        head.addView(pFrame, lp(dp(96), dp(144)).apply { topMargin = -dp(48); rightMargin = dp(14) })
+        val tcol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM }
+        titleView = tv(item.name, 21f, C.txt, true, lines = 3)
+        meta = tv("", 14f, C.mut, lines = 3)
+        tcol.addView(titleView); tcol.addView(meta, lp(MATCH, WRAP).apply { topMargin = dp(4) })
+        head.addView(tcol, lp(0, WRAP, 1f))
+        col.addView(head)
+
+        buttons = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(18), dp(16), 0) }
+        col.addView(buttons)
+
+        plot = tv("", 15f, C.txt, lines = 4).apply {
+            setPadding(dp(16), dp(16), dp(16), 0); setLineSpacing(0f, 1.15f)
+            setOnClickListener { maxLines = if (maxLines == 4) Int.MAX_VALUE else 4 }
+        }
+        col.addView(plot)
+        people = tv("", 13f, C.mut, lines = 0).apply { setPadding(dp(16), dp(10), dp(16), 0) }
+        col.addView(people)
+
+        // Seasons and episodes (series only)
+        seasonBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(18), 0, 0) }
+        seasonRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(12), 0, dp(12), 0) }
+        seasonBox.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(seasonRow) })
+        epList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(8), dp(8), 0) }
+        seasonBox.addView(epList)
+        seasonBox.gone(true)
+        col.addView(seasonBox)
+
+        setContentView(ScrollView(this).apply { setBackgroundColor(C.bg); addView(col) })
+
+        showImages(item.img, item.img)
+        buildButtons()
+
+        lifecycleScope.launch {
+            if (find(kind, id) == null) { VodRepo.load(); find(kind, id)?.let { item = it; titleView.text = it.name } }
+            if (kind == "series") loadSeries() else loadMovie()
+        }
+    }
+
+    private fun find(kind: String, id: String): VodItem? =
+        (if (kind == "series") VodRepo.series else VodRepo.movies).firstOrNull { it.id == id }
+
+    private fun showImages(back: String, post: String) {
+        if (back.isNotBlank()) backdrop.load(back) { crossfade(true) }
+        if (post.isNotBlank()) poster.load(post) { crossfade(true) }
+    }
+
+    private suspend fun loadMovie() {
+        val d = VodRepo.detail(item) ?: run { meta.text = item.rating.takeIf { it.isNotBlank() && it != "0" }?.let { "★ $it" } ?: ""; return }
+        trailer = d.trailer
+        meta.text = listOf(yearOf(d.year), d.duration.takeIf { it.isNotBlank() }, d.genre.takeIf { it.isNotBlank() },
+            d.rating.ifBlank { item.rating }.takeIf { it.isNotBlank() && it != "0" }?.let { "★ $it" })
+            .filterNotNull().filter { it.isNotBlank() }.joinToString("  •  ")
+        plot.text = d.plot
+        people.text = listOf(d.director.takeIf { it.isNotBlank() }?.let { "Regie: $it" }, d.cast.takeIf { it.isNotBlank() }?.let { "Mit: $it" })
+            .filterNotNull().joinToString("\n")
+        showImages(d.backdrop.ifBlank { d.img }, d.img.ifBlank { item.img })
+        buildButtons()
+    }
+
+    private suspend fun loadSeries() {
+        plot.text = "Folgen werden geladen…"
+        val info = VodRepo.seriesInfo(item)
+        if (info == null) { plot.text = "Folgen konnten nicht geladen werden. Bitte Internet prüfen."; return }
+        episodes = info.episodes
+        seriesLoaded = true
+        val d = info.detail
+        trailer = d.trailer
+        val seasons = episodes.map { it.season }.distinct().size
+        meta.text = listOf(yearOf(d.year), d.genre, if (seasons == 1) "1 Staffel" else "$seasons Staffeln",
+            d.rating.ifBlank { item.rating }.takeIf { it.isNotBlank() && it != "0" }?.let { "★ $it" } ?: "")
+            .filter { it.isNotBlank() }.joinToString("  •  ")
+        plot.text = d.plot.ifBlank { "" }
+        people.text = d.cast.takeIf { it.isNotBlank() }?.let { "Mit: $it" } ?: ""
+        showImages(d.backdrop.ifBlank { d.img }, d.img.ifBlank { item.img })
+        val (target, _) = resumeTarget()
+        season = target?.season ?: episodes.firstOrNull()?.season ?: 1
+        seasonBox.gone(episodes.isEmpty())
+        buildSeasons(); showSeason(season); buildButtons()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::buttons.isInitialized) {
+            buildButtons()
+            if (seriesLoaded) { buildSeasons(); showSeason(season) }
+        }
+    }
+
+    // ---------- Buttons ----------
+
+    private fun buildButtons() {
+        buttons.removeAllViews()
+        fun add(v: android.view.View) = buttons.addView(v, lp(MATCH, WRAP).apply { bottomMargin = dp(10) })
+        if (item.kind == "series") {
+            if (!seriesLoaded) return
+            if (episodes.isEmpty()) { add(tv("Keine Folgen vorhanden.", 15f, C.mut)); return }
+            val (ep, pos) = resumeTarget()
+            val first = episodes[0]
+            when {
+                ep != null && pos > 0 -> add(bigButton("Fortsetzen · S${ep.season} E${ep.num}", "play", true) { play(ep, pos) })
+                ep != null -> add(bigButton("Nächste Folge · S${ep.season} E${ep.num}", "play", true) { play(ep, 0) })
+                else -> add(bigButton("Abspielen · S${first.season} E${first.num}", "play", true) { play(first, 0) })
+            }
+            if (ep != null) add(bigButton("Von Anfang abspielen", "restart", false) { play(first, 0) })
+        } else {
+            val p = VodRepo.progress(item.id)
+            if (p != null && !VodRepo.isDone(p) && p.pos > 0) {
+                val left = if (p.dur > 0) " · noch ${fmtTime(p.dur - p.pos)}" else ""
+                add(bigButton("Fortsetzen$left", "play", true) { playMovie(p.pos) })
+                add(bigButton("Von Anfang abspielen", "restart", false) { playMovie(0) })
+            } else add(bigButton(if (VodRepo.isWatched(item.id)) "Nochmal abspielen" else "Abspielen", "play", true) { playMovie(0) })
+        }
+        if (trailer.isNotBlank()) add(bigButton("Trailer", "trailer", false) {
+            val url = if (trailer.startsWith("http")) trailer else "https://www.youtube.com/watch?v=$trailer"
+            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: Exception) { toast("Keine App für Trailer gefunden") }
+        })
+    }
+
+    /** Episode to continue with + start position */
+    private fun resumeTarget(): Pair<Episode?, Long> {
+        val (epId, done) = VodRepo.seriesPointer(item.id)
+        val i = episodes.indexOfFirst { it.id == epId }
+        if (i < 0) return null to 0L
+        return if (done) (episodes.getOrNull(i + 1) to 0L)
+        else episodes[i] to (VodRepo.progress(episodes[i].id)?.pos ?: 0L)
+    }
+
+    private fun playMovie(start: Long) {
+        if (item.ext.isBlank() && item.url.isBlank()) { toast("Film wird noch geladen, bitte kurz warten"); return }
+        startActivity(Intent(this, PlayerActivity::class.java).putExtra("kind", "movie").putExtra("id", item.id)
+            .putExtra("name", item.name).putExtra("img", item.img).putExtra("url", VodRepo.movieUrl(item)).putExtra("start", start))
+    }
+
+    private fun play(e: Episode, start: Long) {
+        VodRepo.queue = episodes
+        VodRepo.queueSeries = item
+        startActivity(Intent(this, PlayerActivity::class.java).putExtra("kind", "episode")
+            .putExtra("qIndex", episodes.indexOf(e)).putExtra("start", start))
+    }
+
+    // ---------- Seasons / episodes ----------
+
+    private fun buildSeasons() {
+        seasonRow.removeAllViews()
+        episodes.map { it.season }.distinct().forEach { s ->
+            val on = s == season
+            seasonRow.addView(tv("Staffel $s", 15f, if (on) C.focusTxt else C.txt, true).apply {
+                isClickable = true
+                background = if (on) round(this@DetailActivity, C.focus, 18) else ripple(this@DetailActivity, C.panel, 18)
+                setPadding(dp(16), dp(9), dp(16), dp(9))
+                setOnClickListener { season = s; buildSeasons(); showSeason(s) }
+            }, lp(WRAP, WRAP).apply { setMargins(dp(4), 0, dp(4), 0) })
+        }
+    }
+
+    private fun showSeason(s: Int) {
+        epList.removeAllViews()
+        val (target, _) = resumeTarget()
+        episodes.filter { it.season == s }.forEach { e -> epList.addView(episodeRow(e, e.id == target?.id)) }
+    }
+
+    private fun episodeRow(e: Episode, isTarget: Boolean): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        isClickable = true
+        background = ripple(this@DetailActivity, if (isTarget) C.panel else Color.TRANSPARENT, 10)
+        setPadding(dp(8), dp(8), dp(8), dp(8))
+        val c = this@DetailActivity
+        val frame = FrameLayout(c).apply { background = round(c, C.panel, 6); clipToOutline = true }
+        val img = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        frame.addView(img, FrameLayout.LayoutParams(MATCH, MATCH))
+        val thumb = e.img.ifBlank { item.img }
+        if (thumb.isNotBlank()) img.load(thumb) { crossfade(true) }
+        val p = VodRepo.progress(e.id)
+        val watched = VodRepo.isWatched(e.id)
+        if (p != null && p.dur > 0 && !watched) {
+            val bar = progressBar().apply { progress = (p.pos * 1000 / p.dur).toInt() }
+            frame.addView(bar, FrameLayout.LayoutParams(MATCH, dp(4), Gravity.BOTTOM))
+        }
+        addView(frame, lp(dp(128), dp(72)).apply { rightMargin = dp(12) })
+        val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(tv("${e.num}. ${e.title.ifBlank { "Folge ${e.num}" }}", 15f, if (isTarget) C.acc else C.txt, true, lines = 2))
+        val info = when {
+            watched -> "✓ Gesehen"
+            p != null && p.dur > 0 -> "Noch ${fmtTime(p.dur - p.pos)}"
+            e.durSecs > 0 -> "${e.durSecs / 60} Min."
+            else -> ""
+        }
+        if (info.isNotEmpty()) col.addView(tv(info, 13f, if (watched) C.ok else C.mut), lp(WRAP, WRAP).apply { topMargin = dp(3) })
+        addView(col, lp(0, WRAP, 1f))
+        setOnClickListener {
+            val start = if (p != null && !watched) p.pos else 0L
+            play(e, start)
+        }
+        layoutParams = lp(MATCH, WRAP).apply { bottomMargin = dp(4) }
+    }
+}
+
+/** "2026-03-12" / "2026" -> "2026" */
+fun yearOf(s: String): String = Regex("(19|20)\\d{2}").find(s)?.value ?: ""

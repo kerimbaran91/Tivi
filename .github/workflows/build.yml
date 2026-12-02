@@ -1,0 +1,54 @@
+name: Build APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build
+        run: |
+          set -o pipefail
+          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+      - name: Rename APK
+        run: |
+          V=$(cat version.txt | tr -d '[:space:]')
+          echo "VER=$V" >> $GITHUB_ENV
+          cp app/build/outputs/apk/release/app-release.apk Tivi_v$V.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: Tivi ${{ env.VER }}
+          files: Tivi_v*.apk
+          make_latest: true
+      - name: Check update token
+        run: |
+          TK=$(python3 -c "
+          import re;s=open('app/src/main/java/com/kerim/tivi/update/Updater.kt').read()
+          m=re.search(r'listOf\((.*?)\)\.joinToString',s,re.S);print(''.join(re.findall(r'\"([^\"]*)\"',m.group(1))))")
+          CODE=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $TK" https://api.github.com/repos/kerimbaran91/Tivi/releases/latest)
+          echo "UPDATE_TOKEN_HTTP=$CODE"
+          echo "UPDATE_TOKEN_HTTP=$CODE" >> $GITHUB_STEP_SUMMARY
+      - name: Push log on failure
+        if: failure()
+        run: |
+          git config user.name ci
+          git config user.email ci@example.com
+          { grep -nE "^e: |error:|What went wrong|FAILURE|Exception" -A4 build.log | head -400; echo ----; tail -120 build.log; } > /tmp/log.txt || true
+          git checkout --orphan ci-log
+          git rm -rf --cached . > /dev/null
+          cp /tmp/log.txt log.txt
+          git add -f log.txt
+          git commit -m "log ${{ github.run_number }}"
+          git push -f origin ci-log
