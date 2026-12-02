@@ -66,7 +66,7 @@ class PlayerActivity : AppCompatActivity() {
             setShowSubtitleButton(true)
             if (kind == "live") { setShowFastForwardButton(false); setShowRewindButton(false) }
             setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v ->
-                top.visibility = v
+                this@PlayerActivity.top.visibility = v
                 if (v != View.VISIBLE) hideBars()
             })
         }
