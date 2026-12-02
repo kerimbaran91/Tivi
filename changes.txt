@@ -1,0 +1,3 @@
+• Beim Öffnen der App wird sofort nach Updates gesucht
+• Fortschrittsbalken beim Herunterladen
+• Tivi installiert Updates selbst

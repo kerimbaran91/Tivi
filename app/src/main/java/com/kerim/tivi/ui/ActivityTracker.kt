@@ -11,7 +11,7 @@ object ActivityTracker : Application.ActivityLifecycleCallbacks {
 
     fun visible(): Activity? = current?.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
 
-    override fun onActivityResumed(a: Activity) { current = WeakReference(a) }
+    override fun onActivityResumed(a: Activity) { current = WeakReference(a); UpdateUi.onActivityResumed(a) }
     override fun onActivityPaused(a: Activity) { if (current?.get() === a) current = null }
     override fun onActivityCreated(a: Activity, b: Bundle?) {}
     override fun onActivityStarted(a: Activity) {}
