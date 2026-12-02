@@ -129,7 +129,9 @@ class HomeActivity : AppCompatActivity() {
         expiry.visibility = if (t.isEmpty()) View.INVISIBLE else View.VISIBLE
         val loaded = Repo.loadedFor == pl?.id && pl != null
         subLive.text = if (loaded && Repo.channels.isNotEmpty()) "${fmtN(Repo.channels.size)} Sender" else "Sender"
-        subMovies.text = if (VodRepo.movies.isNotEmpty()) "${fmtN(VodRepo.movies.size)} Filme" else "Filme"
-        subSeries.text = if (VodRepo.series.isNotEmpty()) "${fmtN(VodRepo.series.size)} Serien" else "Serien"
+        val nm = VodRepo.movies.count { VodRepo.isNew(it) }
+        val ns = VodRepo.series.count { VodRepo.isNew(it) }
+        subMovies.text = if (VodRepo.movies.isNotEmpty()) "${fmtN(VodRepo.movies.size)} Filme" + (if (nm > 0) " · ${fmtN(nm)} neu" else "") else "Filme"
+        subSeries.text = if (VodRepo.series.isNotEmpty()) "${fmtN(VodRepo.series.size)} Serien" + (if (ns > 0) " · ${fmtN(ns)} neu" else "") else "Serien"
     }
 }

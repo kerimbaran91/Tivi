@@ -1,3 +1,5 @@
-• Beim Öffnen der App wird sofort nach Updates gesucht
-• Fortschrittsbalken beim Herunterladen
-• Tivi installiert Updates selbst
+• Filme: neue Reihe „Neu hinzugefügt“ (letzte 7 Tage, neueste zuerst)
+• Serien: neue Reihe „Neu & neue Folgen“
+• Kategorie „Neu hinzugefügt“ ganz oben im Kategorie-Menü
+• „NEU“-Schild auf neuen Filmen und Serien
+• Startseite zeigt, wie viele Filme und Serien neu sind

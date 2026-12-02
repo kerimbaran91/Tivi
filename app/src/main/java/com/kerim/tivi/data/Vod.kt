@@ -12,14 +12,15 @@ import java.io.File
 data class VodItem(
     val id: String, val name: String, val img: String, val cat: String,
     val rating: String, val ext: String, val kind: String, // "movie" | "series"
-    val url: String = ""   // direct link (movies from M3U lists)
+    val url: String = "",  // direct link (movies from M3U lists)
+    val added: Long = 0    // ms: movie added / series last changed (new episodes) at the provider
 ) {
     fun toJson(): JSONObject = JSONObject().put("i", id).put("n", name).put("p", img).put("c", cat)
-        .put("r", rating).put("x", ext).put("k", kind).put("u", url)
+        .put("r", rating).put("x", ext).put("k", kind).put("u", url).put("a", added)
 
     companion object {
         fun fromJson(o: JSONObject) = VodItem(o.optString("i"), o.optString("n"), o.optString("p"),
-            o.optString("c"), o.optString("r"), o.optString("x"), o.optString("k"), o.optString("u"))
+            o.optString("c"), o.optString("r"), o.optString("x"), o.optString("k"), o.optString("u"), o.optLong("a"))
     }
 }
 
@@ -116,7 +117,8 @@ object VodRepo {
                         loadedFor = p.id
                     }
                 }
-                val stale = System.currentTimeMillis() - prefs().getLong("loaded_${p.id}", 0) > 12 * 3600_000L
+                val stale = System.currentTimeMillis() - prefs().getLong("loaded_${p.id}", 0) > 12 * 3600_000L ||
+                    prefs().getInt("fmt_${p.id}", 0) < 2   // older cache without "added" dates
                 if (force || stale || loadedFor != p.id) {
                     Repo.status.value = "Filme und Serien werden geladen…"
                     val mc = XtreamParser.categories(fetchText(api(p, "get_vod_categories")))
@@ -131,7 +133,7 @@ object VodRepo {
                     movies = byCat(m, mc); series = byCat(s, sc)
                     movieCats = orderedCats(mc, m); seriesCats = orderedCats(sc, s)
                     writeList(file(p.id, "movie"), movies); writeList(file(p.id, "series"), series)
-                    prefs().edit().putLong("loaded_${p.id}", System.currentTimeMillis()).apply()
+                    prefs().edit().putLong("loaded_${p.id}", System.currentTimeMillis()).putInt("fmt_${p.id}", 2).apply()
                     loadedFor = p.id
                 }
                 null
@@ -145,6 +147,20 @@ object VodRepo {
         }
     }
 
+    /** provider date: unix seconds (sometimes ms) -> ms; 0 if missing or in the future */
+    private fun toMs(v: String?): Long {
+        val n = v?.trim()?.toLongOrNull() ?: return 0L
+        val ms = if (n > 100_000_000_000L) n else n * 1000
+        return if (ms > System.currentTimeMillis() + 86_400_000L || ms < 946_684_800_000L) 0L else ms
+    }
+
+    const val NEW_DAYS = 7
+    fun isNew(v: VodItem) = v.added > System.currentTimeMillis() - NEW_DAYS * 86_400_000L
+
+    /** new in the last 7 days, newest first */
+    fun newest(kind: String): List<VodItem> =
+        (if (kind == "series") series else movies).filter { isNew(it) }.sortedByDescending { it.added }
+
     private fun cats(l: List<VodItem>): List<String> { val s = LinkedHashSet<String>(); l.forEach { s.add(it.cat) }; return s.toList() }
     private fun orderedCats(m: Map<String, String>, l: List<VodItem>): List<String> {
         val used = l.map { it.cat }.toHashSet()
@@ -156,7 +172,8 @@ object VodRepo {
         JsonStream.objects(r) { m ->
             val id = m[idKey] ?: return@objects
             out.add(VodItem(id, m["name"] ?: "", m[imgKey] ?: "", cats[m["category_id"]] ?: "Sonstige",
-                m["rating"] ?: "", m["container_extension"] ?: "mp4", kind))
+                m["rating"] ?: "", m["container_extension"] ?: "mp4", kind,
+                added = toMs(m[if (kind == "series") "last_modified" else "added"])))
         }
         return out
     }
@@ -165,7 +182,8 @@ object VodRepo {
         val out = ArrayList<VodItem>()
         f.bufferedReader().use { r ->
             JsonStream.objects(r) { m ->
-                out.add(VodItem(m["i"] ?: "", m["n"] ?: "", m["p"] ?: "", m["c"] ?: "", m["r"] ?: "", m["x"] ?: "", m["k"] ?: "", m["u"] ?: ""))
+                out.add(VodItem(m["i"] ?: "", m["n"] ?: "", m["p"] ?: "", m["c"] ?: "", m["r"] ?: "", m["x"] ?: "", m["k"] ?: "", m["u"] ?: "",
+                    m["a"]?.toLongOrNull() ?: 0L))
             }
         }
         return out
@@ -179,6 +197,7 @@ object VodRepo {
                 w.beginObject()
                 w.name("i").value(v.id); w.name("n").value(v.name); w.name("p").value(v.img); w.name("c").value(v.cat)
                 w.name("r").value(v.rating); w.name("x").value(v.ext); w.name("k").value(v.kind); w.name("u").value(v.url)
+                w.name("a").value(v.added)
                 w.endObject()
             }
             w.endArray()

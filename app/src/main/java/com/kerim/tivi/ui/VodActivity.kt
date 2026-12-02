@@ -45,11 +45,12 @@ class VodActivity : AppCompatActivity() {
     private val prefs by lazy { getSharedPreferences("tivi_ui", Context.MODE_PRIVATE) }
     private val cols = 3
 
-    companion object { const val ALL = "\u0001all" }
+    companion object { const val ALL = "\u0001all"; const val NEW = "\u0001new" }
 
     private sealed class Row {
         class Header(val text: String) : Row()
         class History(val items: List<Progress>) : Row()
+        class NewRow(val items: List<VodItem>) : Row()
         object CatBar : Row()
         class Poster(val v: VodItem) : Row()
     }
@@ -118,6 +119,7 @@ class VodActivity : AppCompatActivity() {
     private fun items(): List<VodItem> = if (kind == "movie") VodRepo.movies else VodRepo.series
     private fun cats(): List<String> = if (kind == "movie") VodRepo.movieCats else VodRepo.seriesCats
     private fun allLabel() = if (kind == "movie") "Alle Filme" else "Alle Serien"
+    private fun newLabel() = if (kind == "movie") "Neu hinzugefügt" else "Neu & neue Folgen"
 
     private fun history(): List<Progress> = VodRepo.historyList().filter {
         if (kind == "movie") it.kind == "movie" else it.seriesId.isNotEmpty()
@@ -126,7 +128,9 @@ class VodActivity : AppCompatActivity() {
     private fun build() {
         if (isFinishing) return
         val all = items()
-        if (category != ALL && all.isNotEmpty() && category !in cats()) category = ALL
+        if (category != ALL && category != NEW && all.isNotEmpty() && category !in cats()) category = ALL
+        val fresh = VodRepo.newest(kind)
+        if (category == NEW && all.isNotEmpty() && fresh.isEmpty()) category = ALL
         val rows = ArrayList<Row>()
         if (query.isNotEmpty()) {
             val hits = all.filter { it.name.contains(query, true) }
@@ -135,9 +139,10 @@ class VodActivity : AppCompatActivity() {
         } else {
             val h = history()
             if (h.isNotEmpty()) { rows.add(Row.Header("Verlauf")); rows.add(Row.History(h)) }
+            if (fresh.isNotEmpty() && category != NEW) { rows.add(Row.Header(newLabel())); rows.add(Row.NewRow(fresh.take(40))) }
             if (all.isNotEmpty()) {
                 rows.add(Row.CatBar)
-                val l = if (category == ALL) all else all.filter { it.cat == category }
+                val l = when (category) { ALL -> all; NEW -> fresh; else -> all.filter { it.cat == category } }
                 l.forEach { rows.add(Row.Poster(it)) }
             }
         }
@@ -155,9 +160,16 @@ class VodActivity : AppCompatActivity() {
     }
 
     private fun pickCategory() {
-        val keys = listOf(ALL) + cats()
+        val fresh = VodRepo.newest(kind)
+        val keys = (if (fresh.isNotEmpty()) listOf(NEW) else emptyList()) + listOf(ALL) + cats()
         val counts = HashMap<String, Int>(); items().forEach { counts[it.cat] = (counts[it.cat] ?: 0) + 1 }
-        val labels = keys.map { if (it == ALL) "${allLabel()} (${fmtN(items().size)})" else "$it (${fmtN(counts[it] ?: 0)})" }
+        val labels = keys.map {
+            when (it) {
+                NEW -> "★ ${newLabel()} (${fmtN(fresh.size)})"
+                ALL -> "${allLabel()} (${fmtN(items().size)})"
+                else -> "$it (${fmtN(counts[it] ?: 0)})"
+            }
+        }
         AlertDialog.Builder(this).setTitle("Kategorie wählen")
             .setSingleChoiceItems(labels.toTypedArray(), keys.indexOf(category)) { d, w ->
                 category = keys[w]; prefs.edit().putString("cat_$kind", category).apply()
@@ -194,7 +206,7 @@ class VodActivity : AppCompatActivity() {
         private val posterW by lazy { (resources.displayMetrics.widthPixels - dp(20)) / cols - dp(8) }
 
         override fun getItemViewType(position: Int) = when (rows[position]) {
-            is Row.Header -> 0; is Row.History -> 1; Row.CatBar -> 2; is Row.Poster -> 3
+            is Row.Header -> 0; is Row.History -> 1; Row.CatBar -> 2; is Row.Poster -> 3; is Row.NewRow -> 4
         }
         override fun getItemCount() = rows.size
 
@@ -216,6 +228,11 @@ class VodActivity : AppCompatActivity() {
                     setCompoundDrawablesRelative(null, null, LineIcon("dropdown", C.mut).apply { setBounds(0, 0, dp(20), dp(20)) }, null)
                     layoutParams = RecyclerView.LayoutParams(MATCH, WRAP).apply { setMargins(dp(2), dp(14), dp(2), dp(10)) }
                 }) {}
+                4 -> object : RecyclerView.ViewHolder(RecyclerView(c).apply {
+                    layoutManager = LinearLayoutManager(c, LinearLayoutManager.HORIZONTAL, false)
+                    layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
+                    adapter = NewAdapter()
+                }) {}
                 else -> PosterH(c)
             }
         }
@@ -224,9 +241,14 @@ class VodActivity : AppCompatActivity() {
             when (val r = rows[position]) {
                 is Row.Header -> (h.itemView as TextView).text = r.text
                 is Row.History -> ((h.itemView as RecyclerView).adapter as HistAdapter).let { it.items = r.items; it.notifyDataSetChanged() }
+                is Row.NewRow -> ((h.itemView as RecyclerView).adapter as NewAdapter).let { it.items = r.items; it.notifyDataSetChanged() }
                 Row.CatBar -> (h.itemView as TextView).apply {
                     val n = if (category == ALL) items().size else items().count { it.cat == category }
-                    text = "${if (category == ALL) allLabel() else category}  ·  ${fmtN(n)}"
+                    text = when (category) {
+                        ALL -> "${allLabel()}  ·  ${fmtN(items().size)}"
+                        NEW -> "★ ${newLabel()}  ·  ${fmtN(VodRepo.newest(kind).size)}"
+                        else -> "$category  ·  ${fmtN(n)}"
+                    }
                     setOnClickListener { pickCategory() }
                 }
                 is Row.Poster -> (h as PosterH).bind(r.v)
@@ -236,6 +258,7 @@ class VodActivity : AppCompatActivity() {
         inner class PosterH(c: Context) : RecyclerView.ViewHolder(LinearLayout(c)) {
             val img = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
             val name = c.tv("", 13f, C.txt, lines = 2)
+            val badge = newBadge(c)
             init {
                 (itemView as LinearLayout).apply {
                     orientation = LinearLayout.VERTICAL
@@ -245,16 +268,72 @@ class VodActivity : AppCompatActivity() {
                     layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
                     val frame = FrameLayout(c).apply { background = round(c, C.panel, 8); clipToOutline = true; foreground = ripple(c, Color.TRANSPARENT, 8) }
                     frame.addView(img, FrameLayout.LayoutParams(MATCH, MATCH))
+                    frame.addView(badge, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply { setMargins(dp(5), dp(5), 0, 0) })
                     addView(frame, lp(MATCH, posterW * 3 / 2))
                     addView(name, lp(MATCH, WRAP).apply { topMargin = dp(5) })
                 }
             }
             fun bind(v: VodItem) {
                 name.text = v.name
+                badge.gone(!VodRepo.isNew(v))
                 if (v.img.isNotBlank()) img.load(v.img) { crossfade(true) } else img.setImageDrawable(null)
                 itemView.setOnClickListener { openDetail(v) }
             }
         }
+    }
+
+    private fun newBadge(c: Context): TextView = c.tv("NEU", 11f, Color.WHITE, true).apply {
+        background = round(c, C.acc, 5); setPadding(dp(6), dp(2), dp(6), dp(2))
+    }
+
+    /** "Heute", "Gestern", "vor 3 Tagen" */
+    private fun ago(t: Long): String {
+        val cal = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val today = cal.timeInMillis
+        return when {
+            t >= today -> "Heute"
+            t >= today - 86_400_000L -> "Gestern"
+            else -> "vor ${((today - t) / 86_400_000L) + 1} Tagen"
+        }
+    }
+
+    /** Horizontal row "Neu hinzugefügt": newest first, with date */
+    private inner class NewAdapter : RecyclerView.Adapter<NewAdapter.H>() {
+        var items: List<VodItem> = emptyList()
+        private val w by lazy { ((resources.displayMetrics.widthPixels - dp(20)) / 3.3f).toInt() }
+
+        inner class H(val root: LinearLayout, val img: ImageView, val name: TextView, val sub: TextView) : RecyclerView.ViewHolder(root)
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): H {
+            val c = this@VodActivity
+            val root = LinearLayout(c).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(4), dp(4), dp(4), dp(6))
+                layoutParams = RecyclerView.LayoutParams(w, WRAP)
+            }
+            val frame = FrameLayout(c).apply { background = round(c, C.panel, 8); clipToOutline = true; foreground = ripple(c, Color.TRANSPARENT, 8); isClickable = true }
+            val img = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+            frame.addView(img, FrameLayout.LayoutParams(MATCH, MATCH))
+            frame.addView(newBadge(c), FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply { setMargins(dp(5), dp(5), 0, 0) })
+            root.addView(frame, lp(MATCH, (w - dp(8)) * 3 / 2))
+            val name = tv("", 13f, C.txt, lines = 1)
+            val sub = tv("", 12f, C.mut, lines = 1)
+            root.addView(name, lp(MATCH, WRAP).apply { topMargin = dp(5) })
+            root.addView(sub)
+            return H(root, img, name, sub)
+        }
+
+        override fun onBindViewHolder(h: H, position: Int) {
+            val v = items[position]
+            h.name.text = v.name
+            h.sub.text = ago(v.added)
+            if (v.img.isNotBlank()) h.img.load(v.img) { crossfade(true) } else h.img.setImageDrawable(null)
+            (h.root.getChildAt(0) as FrameLayout).setOnClickListener { openDetail(v) }
+        }
+
+        override fun getItemCount() = items.size
     }
 
     /** Horizontal history row: poster, progress, episode badge, ✓ when finished */
