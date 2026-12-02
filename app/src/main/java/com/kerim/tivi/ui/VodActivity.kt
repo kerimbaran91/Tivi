@@ -100,7 +100,9 @@ class VodActivity : AppCompatActivity() {
             build()
             if (err != null && items().isEmpty()) { empty.text = err; empty.gone(false) }
         }
-        if (intent.getBooleanExtra("search", false)) rv.post { toggleSearch() }
+        val q0 = intent.getStringExtra("query")
+        if (!q0.isNullOrBlank()) rv.post { toggleSearch(); search.setText(q0); search.setSelection(q0.length) }
+        else if (intent.getBooleanExtra("search", false)) rv.post { toggleSearch() }
     }
 
     override fun onResume() { super.onResume(); build() }
@@ -129,7 +131,7 @@ class VodActivity : AppCompatActivity() {
         if (query.isNotEmpty()) {
             val hits = all.filter { it.name.contains(query, true) }
             rows.add(Row.Header("${fmtN(hits.size)} Treffer"))
-            hits.take(600).forEach { rows.add(Row.Poster(it)) }
+            hits.forEach { rows.add(Row.Poster(it)) }
         } else {
             val h = history()
             if (h.isNotEmpty()) { rows.add(Row.Header("Verlauf")); rows.add(Row.History(h)) }
@@ -241,7 +243,7 @@ class VodActivity : AppCompatActivity() {
                     background = ripple(c, Color.TRANSPARENT, 8)
                     setPadding(dp(4), dp(4), dp(4), dp(8))
                     layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
-                    val frame = FrameLayout(c).apply { background = round(c, C.panel, 8); clipToOutline = true }
+                    val frame = FrameLayout(c).apply { background = round(c, C.panel, 8); clipToOutline = true; foreground = ripple(c, Color.TRANSPARENT, 8) }
                     frame.addView(img, FrameLayout.LayoutParams(MATCH, MATCH))
                     addView(frame, lp(MATCH, posterW * 3 / 2))
                     addView(name, lp(MATCH, WRAP).apply { topMargin = dp(5) })
@@ -271,7 +273,7 @@ class VodActivity : AppCompatActivity() {
                 setPadding(dp(4), dp(4), dp(4), dp(6))
                 layoutParams = RecyclerView.LayoutParams(w, WRAP)
             }
-            val frame = FrameLayout(c).apply { background = round(c, C.panel, 8); clipToOutline = true }
+            val frame = FrameLayout(c).apply { background = round(c, C.panel, 8); clipToOutline = true; foreground = ripple(c, Color.TRANSPARENT, 8) }
             val img = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
             frame.addView(img, FrameLayout.LayoutParams(MATCH, MATCH))
             val badge = tv("", 11f, C.txt, true).apply {

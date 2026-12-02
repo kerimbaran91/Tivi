@@ -45,7 +45,7 @@ class HomeActivity : AppCompatActivity() {
         plName = tv("", 14f, C.mut)
         titles.addView(plName)
         head.addView(titles, lp(0, WRAP, 1f))
-        head.addView(iconButton("search") { startActivity(Intent(this, VodActivity::class.java).putExtra("kind", "movie").putExtra("search", true)) })
+        head.addView(iconButton("search") { if (Repo.store.active() == null) startActivity(Intent(this, AddPlaylistActivity::class.java)) else startActivity(Intent(this, SearchActivity::class.java)) })
         head.addView(iconButton("settings") { startActivity(Intent(this, SettingsActivity::class.java)) })
         root.addView(head, lp(MATCH, WRAP).apply { bottomMargin = dp(14) })
 
@@ -97,6 +97,9 @@ class HomeActivity : AppCompatActivity() {
             refresh(); return
         }
         if (loadedFor != pl.id || loadJob?.isActive != true) startLoading()
+        // expiry date missing (e.g. no internet at start) -> try again
+        if (pl.type == "xtream" && Repo.store.accExp(pl.id) < 0 && loadJob?.isActive != true)
+            lifecycleScope.launch { Repo.loadAccount(true); refresh() }
         refresh()
         UpdateUi.run(this, false)
     }

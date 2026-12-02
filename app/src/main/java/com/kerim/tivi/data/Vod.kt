@@ -31,7 +31,7 @@ data class Episode(
 class VodDetail(
     val plot: String, val genre: String, val year: String, val duration: String,
     val cast: String, val director: String, val img: String, val rating: String,
-    val trailer: String = "", val backdrop: String = ""
+    val trailer: String = "", val backdrop: String = "", val ext: String = ""
 )
 
 data class Progress(
@@ -72,6 +72,9 @@ object VodRepo {
 
     private fun pl() = Repo.store.active()
     private fun prefs() = ctx.getSharedPreferences("tivi_vod", Context.MODE_PRIVATE)
+
+    /** Next load() fetches movies and series again from the provider */
+    fun markStale(pid: String) { prefs().edit().remove("loaded_$pid").apply() }
 
     fun reset() { loadedFor = null; movies = emptyList(); series = emptyList(); movieCats = emptyList(); seriesCats = emptyList() }
 
@@ -215,7 +218,7 @@ object VodRepo {
                 s(i, "releasedate").take(4).ifBlank { s(i, "year") }, s(i, "duration"),
                 s(i, "cast").ifBlank { s(i, "actors") }, s(i, "director"),
                 s(i, "movie_image").ifBlank { v.img }, s(i, "rating").ifBlank { v.rating },
-                s(i, "youtube_trailer"), backdrop(i))
+                s(i, "youtube_trailer"), backdrop(i), s(o.optJSONObject("movie_data"), "container_extension"))
         } catch (e: Exception) { null }
     }
 
@@ -334,6 +337,7 @@ object VodRepo {
             return
         }
         if (p.pos < 10_000) return
+        if (isWatched(p.id)) { val w = watched(); w.remove(p.id); prefs().edit().putStringSet("w_${pid()}", w).apply() }
         val m = progressMap()
         m[p.id] = p
         if (p.seriesId.isNotEmpty()) {

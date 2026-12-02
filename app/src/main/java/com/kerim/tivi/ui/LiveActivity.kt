@@ -45,6 +45,8 @@ class LiveActivity : AppCompatActivity() {
     private lateinit var rv: RecyclerView
     private val adapter = ChAdapter()
     private var player: ExoPlayer? = null
+    private var playUrl = ""
+    private val retry = LiveRetry { m -> playerMsg.text = m; playerMsg.gone(false) }
     private var playing: Channel? = null
     private var category = ""
     private var query = ""
@@ -117,10 +119,12 @@ class LiveActivity : AppCompatActivity() {
         setContentView(root)
 
         category = prefs.getString("live_cat", ALL) ?: ALL
+        intent.getStringExtra("query")?.takeIf { it.isNotBlank() }?.let { q -> toggleSearch(title); search.setText(q); search.setSelection(q.length) }
         lifecycleScope.launch { Repo.version.collect { showList() } }
         lifecycleScope.launch { Repo.status.collect { if (current.isEmpty()) showList() } }
         lifecycleScope.launch {
             val err = Repo.loadChannels()
+            intent.getStringExtra("play")?.let { id -> intent.removeExtra("play"); Repo.byId(id)?.let { play(it) } }
             if (err != null && Repo.channels.isEmpty()) { empty.text = err; empty.gone(false) }
             Repo.loadEpg()
         }
@@ -191,14 +195,17 @@ class LiveActivity : AppCompatActivity() {
             playerView.player = np
             np.addListener(object : Player.Listener {
                 override fun onPlayerError(error: PlaybackException) {
+                    if (retry.onError(np, error, playUrl) { item -> np.setMediaItem(item) }) return
                     playerMsg.text = PlayerFactory.errorText(error); playerMsg.gone(false)
                 }
                 override fun onPlaybackStateChanged(state: Int) {
-                    if (state == Player.STATE_READY) playerMsg.gone(true)
+                    if (state == Player.STATE_READY) { playerMsg.gone(true); retry.ok() }
                 }
             })
         }
-        p.setMediaItem(PlayerFactory.item(PlayerFactory.liveUrl(ch.url)))
+        retry.reset()
+        playUrl = PlayerFactory.liveUrl(ch.url)
+        p.setMediaItem(PlayerFactory.item(playUrl))
         p.prepare(); p.playWhenReady = true
         adapter.playingId = ch.id; adapter.notifyDataSetChanged()
     }
@@ -223,6 +230,7 @@ class LiveActivity : AppCompatActivity() {
     }
 
     private fun releasePlayer() {
+        retry.cancel()
         player?.release(); player = null; playerView.player = null
     }
 

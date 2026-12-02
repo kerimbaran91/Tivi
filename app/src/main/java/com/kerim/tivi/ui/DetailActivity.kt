@@ -114,6 +114,7 @@ class DetailActivity : AppCompatActivity() {
     private suspend fun loadMovie() {
         val d = VodRepo.detail(item) ?: run { meta.text = item.rating.takeIf { it.isNotBlank() && it != "0" }?.let { "★ $it" } ?: ""; return }
         trailer = d.trailer
+        if (item.ext.isBlank() && item.url.isBlank() && d.ext.isNotBlank()) item = item.copy(ext = d.ext)
         meta.text = listOf(yearOf(d.year), d.duration.takeIf { it.isNotBlank() }, d.genre.takeIf { it.isNotBlank() },
             d.rating.ifBlank { item.rating }.takeIf { it.isNotBlank() && it != "0" }?.let { "★ $it" })
             .filterNotNull().filter { it.isNotBlank() }.joinToString("  •  ")
@@ -193,7 +194,9 @@ class DetailActivity : AppCompatActivity() {
     }
 
     private fun playMovie(start: Long) {
-        if (item.ext.isBlank() && item.url.isBlank()) { toast("Film wird noch geladen, bitte kurz warten"); return }
+        if (item.url.isBlank() && com.kerim.tivi.data.Repo.store.active()?.type != "xtream") {
+            toast("Dieser Film ist in deiner Playlist nicht mehr vorhanden"); return
+        }
         startActivity(Intent(this, PlayerActivity::class.java).putExtra("kind", "movie").putExtra("id", item.id)
             .putExtra("name", item.name).putExtra("img", item.img).putExtra("url", VodRepo.movieUrl(item)).putExtra("start", start))
     }
@@ -232,7 +235,7 @@ class DetailActivity : AppCompatActivity() {
         background = ripple(this@DetailActivity, if (isTarget) C.panel else Color.TRANSPARENT, 10)
         setPadding(dp(8), dp(8), dp(8), dp(8))
         val c = this@DetailActivity
-        val frame = FrameLayout(c).apply { background = round(c, C.panel, 6); clipToOutline = true }
+        val frame = FrameLayout(c).apply { background = round(c, C.panel, 6); clipToOutline = true; foreground = ripple(c, Color.TRANSPARENT, 6) }
         val img = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         frame.addView(img, FrameLayout.LayoutParams(MATCH, MATCH))
         val thumb = e.img.ifBlank { item.img }

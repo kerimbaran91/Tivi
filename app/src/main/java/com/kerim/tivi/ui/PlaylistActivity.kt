@@ -84,9 +84,10 @@ class PlaylistActivity : AppCompatActivity() {
                     1 -> startActivity(Intent(this, AddPlaylistActivity::class.java).putExtra("id", pl.id))
                     2 -> {
                         Repo.store.setLastLoaded(pl.id, 0)
+                        com.kerim.tivi.data.VodRepo.markStale(pl.id)
                         lifecycleScope.launch { Repo.loadAccountFor(pl, true); build() }
                         if (Repo.store.active()?.id == pl.id) Repo.resetForSwitch()
-                        toast("Wird beim nächsten Öffnen neu geladen")
+                        toast("Sender, Filme und Serien werden neu geladen")
                     }
                     3 -> AlertDialog.Builder(this).setTitle("Playlist löschen?")
                         .setMessage("${pl.name} wird mit Verlauf und Favoriten entfernt.")

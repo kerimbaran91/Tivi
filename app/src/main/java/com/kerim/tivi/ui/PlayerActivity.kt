@@ -41,6 +41,8 @@ class PlayerActivity : AppCompatActivity() {
     private var kind = "movie"
     private var qIndex = 0
     private var retries = 0
+    private var wasPaused = false
+    private val liveRetry = LiveRetry { m -> msg.text = m; msg.visibility = View.VISIBLE }
     private val handler = Handler(Looper.getMainLooper())
     private val saver = object : Runnable { override fun run() { save(); handler.postDelayed(this, 5000) } }
 
@@ -106,10 +108,18 @@ class PlayerActivity : AppCompatActivity() {
         view.player = p
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY) { msg.visibility = View.GONE; retries = 0 }
+                if (state == Player.STATE_READY) { msg.visibility = View.GONE; retries = 0; liveRetry.ok() }
                 if (state == Player.STATE_ENDED && kind != "live") onEnded()
             }
             override fun onPlayerError(error: PlaybackException) {
+                if (kind == "live") {
+                    val idx = p.currentMediaItemIndex
+                    val ch = Repo.playList.getOrNull(idx)
+                    val cur = p.currentMediaItem
+                    if (ch != null && cur != null && liveRetry.onError(p, error, PlayerFactory.liveUrl(ch.url)) { item ->
+                            p.replaceMediaItem(idx, item.buildUpon().setMediaId(cur.mediaId).setMediaMetadata(cur.mediaMetadata).build())
+                        }) return
+                }
                 if (kind != "live" && retries < 2) {
                     retries++
                     val pos = p.currentPosition
@@ -121,7 +131,10 @@ class PlayerActivity : AppCompatActivity() {
                 view.showController()
             }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                if (kind == "live") liveChanged(mediaItem)
+                if (kind == "live") {
+                    if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) liveRetry.reset()
+                    liveChanged(mediaItem)
+                }
             }
         })
 
@@ -220,6 +233,9 @@ class PlayerActivity : AppCompatActivity() {
         super.onResume()
         hideBars()
         handler.post(saver)
+        // back from the lock screen: live TV continues by itself (at the live point)
+        if (wasPaused && kind == "live") player?.let { p -> p.seekToDefaultPosition(); p.prepare(); p.play() }
+        wasPaused = false
     }
 
     override fun onPause() {
@@ -227,10 +243,12 @@ class PlayerActivity : AppCompatActivity() {
         handler.removeCallbacks(saver)
         save()
         player?.pause()
+        wasPaused = true
     }
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        liveRetry.cancel()
         player?.release(); player = null
         super.onDestroy()
     }
