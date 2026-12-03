@@ -22,7 +22,7 @@ class PlaylistActivity : AppCompatActivity() {
         val (bar, _) = topBar("Playlists")
         bar.addView(iconButton("plus") { startActivity(Intent(this, AddPlaylistActivity::class.java)) })
         outer.addView(bar)
-        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(4), dp(16), dp(24)) }
+        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(sidePad(16), dp(4), sidePad(16), dp(24)) }
         outer.addView(ScrollView(this).apply { addView(list) }, lp(MATCH, 0, 1f))
         setContentView(outer)
         lifecycleScope.launch { Repo.version.collect { build() } }

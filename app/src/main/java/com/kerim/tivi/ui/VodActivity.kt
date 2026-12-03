@@ -43,7 +43,7 @@ class VodActivity : AppCompatActivity() {
     private lateinit var rv: RecyclerView
     private val adapter = Adapter()
     private val prefs by lazy { getSharedPreferences("tivi_ui", Context.MODE_PRIVATE) }
-    private val cols = 3
+    private val cols by lazy { posterCols }
 
     companion object { const val ALL = "\u0001all"; const val NEW = "\u0001new" }
 
@@ -302,7 +302,7 @@ class VodActivity : AppCompatActivity() {
     /** Horizontal row "Neu hinzugefügt": newest first, with date */
     private inner class NewAdapter : RecyclerView.Adapter<NewAdapter.H>() {
         var items: List<VodItem> = emptyList()
-        private val w by lazy { ((resources.displayMetrics.widthPixels - dp(20)) / 3.3f).toInt() }
+        private val w by lazy { ((resources.displayMetrics.widthPixels - dp(20)) / (cols + 0.3f)).toInt() }
 
         inner class H(val root: LinearLayout, val img: ImageView, val name: TextView, val sub: TextView) : RecyclerView.ViewHolder(root)
 
@@ -339,7 +339,7 @@ class VodActivity : AppCompatActivity() {
     /** Horizontal history row: poster, progress, episode badge, ✓ when finished */
     private inner class HistAdapter : RecyclerView.Adapter<HistAdapter.H>() {
         var items: List<Progress> = emptyList()
-        private val w by lazy { ((resources.displayMetrics.widthPixels - dp(20)) / 3.3f).toInt() }
+        private val w by lazy { ((resources.displayMetrics.widthPixels - dp(20)) / (cols + 0.3f)).toInt() }
 
         inner class H(val root: LinearLayout, val img: ImageView, val badge: TextView, val prog: ProgressBar,
                       val name: TextView, val sub: TextView) : RecyclerView.ViewHolder(root)

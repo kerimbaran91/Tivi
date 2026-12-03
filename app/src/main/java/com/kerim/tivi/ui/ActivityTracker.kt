@@ -13,7 +13,12 @@ object ActivityTracker : Application.ActivityLifecycleCallbacks {
 
     override fun onActivityResumed(a: Activity) { current = WeakReference(a); UpdateUi.onActivityResumed(a) }
     override fun onActivityPaused(a: Activity) { if (current?.get() === a) current = null }
-    override fun onActivityCreated(a: Activity, b: Bundle?) {}
+    override fun onActivityCreated(a: Activity, b: Bundle?) {
+        if (a is PlayerActivity) return
+        val want = if (a.isTablet) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+                   else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        if (a.requestedOrientation != want) a.requestedOrientation = want
+    }
     override fun onActivityStarted(a: Activity) {}
     override fun onActivityStopped(a: Activity) {}
     override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}

@@ -141,4 +141,15 @@ fun fmtN(n: Int): String = String.format(Locale.GERMANY, "%,d", n)
 fun AppCompatActivity.toast(s: String, long: Boolean = false) =
     android.widget.Toast.makeText(this, s, if (long) android.widget.Toast.LENGTH_LONG else android.widget.Toast.LENGTH_SHORT).show()
 
+/** Tablet = smallest screen side at least 600dp (about 7 inch and more) */
+val Context.isTablet: Boolean get() = resources.configuration.smallestScreenWidthDp >= 600
+val Context.isLandscape: Boolean get() = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+/** Poster columns: 3 on phones, more on wide screens */
+val Context.posterCols: Int get() = if (!isTablet) 3 else (resources.configuration.screenWidthDp / 150).coerceIn(4, 8)
+/** Side padding so lists are not stretched over a whole tablet (max ~720dp wide) */
+fun Context.sidePad(base: Int = 16): Int {
+    val w = resources.displayMetrics.widthPixels
+    return maxOf(dp(base), (w - dp(720)) / 2)
+}
+
 fun View.gone(g: Boolean) { visibility = if (g) View.GONE else View.VISIBLE }

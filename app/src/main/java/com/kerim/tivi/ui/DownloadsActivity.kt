@@ -32,7 +32,7 @@ class DownloadsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(C.bg) }
         outer.addView(topBar("Downloads").first)
-        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(4), dp(12), dp(24)) }
+        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(sidePad(12), dp(4), sidePad(12), dp(24)) }
         outer.addView(ScrollView(this).apply { addView(list) }, lp(MATCH, 0, 1f))
         setContentView(outer)
     }

@@ -122,7 +122,7 @@ class SearchActivity : AppCompatActivity() {
     }
 
     private fun posterRow(items: List<VodItem>): HorizontalScrollView {
-        val w = ((resources.displayMetrics.widthPixels - dp(20)) / 3.3f).toInt()
+        val w = ((resources.displayMetrics.widthPixels - dp(20)) / (posterCols + 0.3f)).toInt()
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(10), 0, dp(10), 0) }
         items.forEach { v ->
             val cell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(4), dp(4), dp(4), dp(4)) }

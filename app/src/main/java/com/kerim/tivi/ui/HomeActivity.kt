@@ -30,7 +30,7 @@ class HomeActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(C.bg)
-            setPadding(dp(16), dp(8), dp(16), dp(14))
+            setPadding(dp(if (isTablet) 28 else 16), dp(8), dp(if (isTablet) 28 else 16), dp(14))
         }
 
         // Header: app name + playlist, settings on the right
@@ -50,9 +50,14 @@ class HomeActivity : AppCompatActivity() {
         root.addView(head, lp(MATCH, WRAP).apply { bottomMargin = dp(14) })
 
         subLive = tv("", 14f, C.mut); subMovies = tv("", 14f, C.mut); subSeries = tv("", 14f, C.mut)
-        root.addView(tile("Live-TV", "tv", subLive) { open(LiveActivity::class.java, null) }, lp(MATCH, 0, 1f))
-        root.addView(tile("Filme", "movie", subMovies) { open(VodActivity::class.java, "movie") }, lp(MATCH, 0, 1f).apply { topMargin = dp(12) })
-        root.addView(tile("Serien", "series", subSeries) { open(VodActivity::class.java, "series") }, lp(MATCH, 0, 1f).apply { topMargin = dp(12) })
+        val side = isTablet && isLandscape
+        val tiles = LinearLayout(this).apply { orientation = if (side) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL }
+        fun tlp(first: Boolean) = if (side) lp(0, MATCH, 1f).apply { if (!first) leftMargin = dp(14) }
+                                  else lp(MATCH, 0, 1f).apply { if (!first) topMargin = dp(12) }
+        tiles.addView(tile("Live-TV", "tv", subLive) { open(LiveActivity::class.java, null) }, tlp(true))
+        tiles.addView(tile("Filme", "movie", subMovies) { open(VodActivity::class.java, "movie") }, tlp(false))
+        tiles.addView(tile("Serien", "series", subSeries) { open(VodActivity::class.java, "series") }, tlp(false))
+        root.addView(tiles, lp(MATCH, 0, 1f))
 
         status = tv("", 13f, C.dim).apply { gravity = Gravity.CENTER; setPadding(0, dp(10), 0, 0) }
         root.addView(status, lp(MATCH, WRAP))

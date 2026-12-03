@@ -97,13 +97,14 @@ class LiveActivity : AppCompatActivity() {
             CastButtonFactory.setUpMediaRouteButton(applicationContext, mr)
             playerBox.addView(mr, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.END or Gravity.TOP).apply { setMargins(0, dp(4), dp(4), 0) })
         } catch (_: Exception) {}
-        root.addView(playerBox, lp(MATCH, resources.displayMetrics.widthPixels * 9 / 16))
+        // tablet in landscape: channel list left, picture right
+        val split = isTablet && isLandscape
+        val pictureW = if (split) (resources.displayMetrics.widthPixels * 0.58f).toInt() else resources.displayMetrics.widthPixels
 
         // Now playing
         infoRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(4)); visibility = View.GONE }
         nowName = tv("", 17f, C.txt, true); nowProg = tv("", 14f, C.mut)
         infoRow.addView(nowName); infoRow.addView(nowProg)
-        root.addView(infoRow)
 
         // Category picker
         catBtn = tv("", 16f, C.txt, true).apply {
@@ -113,7 +114,6 @@ class LiveActivity : AppCompatActivity() {
             setCompoundDrawablesRelative(null, null, LineIcon("dropdown", C.mut).apply { setBounds(0, 0, dp(20), dp(20)) }, null)
             setOnClickListener { pickCategory() }
         }
-        root.addView(catBtn, lp(MATCH, WRAP).apply { setMargins(dp(12), dp(8), dp(12), dp(6)) })
 
         val listBox = FrameLayout(this)
         rv = RecyclerView(this).apply {
@@ -124,8 +124,27 @@ class LiveActivity : AppCompatActivity() {
         listBox.addView(rv, FrameLayout.LayoutParams(MATCH, MATCH))
         empty = tv("", 15f, C.mut, lines = 0).apply { gravity = Gravity.CENTER; setPadding(dp(30), 0, dp(30), 0) }
         listBox.addView(empty, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER))
-        root.addView(listBox, lp(MATCH, 0, 1f))
+        val catLp = lp(MATCH, WRAP).apply { setMargins(dp(12), dp(8), dp(12), dp(6)) }
+        if (split) {
+            val body = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            left.addView(catBtn, catLp); left.addView(listBox, lp(MATCH, 0, 1f))
+            val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), dp(12), 0) }
+            right.addView(playerBox, lp(MATCH, (pictureW - dp(12)) * 9 / 16))
+            right.addView(infoRow)
+            body.addView(left, lp(0, MATCH, 0.42f)); body.addView(right, lp(0, MATCH, 0.58f))
+            root.addView(body, lp(MATCH, 0, 1f))
+            // picture area always visible, with a hint until a channel is chosen
+            playerBox.gone(false)
+            playerMsg.text = "Sender antippen zum Abspielen"; playerMsg.gone(false)
+        } else {
+            root.addView(playerBox, lp(MATCH, pictureW * 9 / 16))
+            root.addView(infoRow)
+            root.addView(catBtn, catLp)
+            root.addView(listBox, lp(MATCH, 0, 1f))
+        }
         setContentView(root)
+        restoreId = savedInstanceState?.getString("playing")
 
         category = prefs.getString("live_cat", ALL) ?: ALL
         intent.getStringExtra("query")?.takeIf { it.isNotBlank() }?.let { q -> toggleSearch(title); search.setText(q); search.setSelection(q.length) }
@@ -134,6 +153,8 @@ class LiveActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val err = Repo.loadChannels()
             intent.getStringExtra("play")?.let { id -> intent.removeExtra("play"); Repo.byId(id)?.let { play(it) } }
+            // screen turned (tablet): keep the channel running
+            restoreId?.let { id -> restoreId = null; if (playing == null) Repo.byId(id)?.let { play(it) } }
             if (err != null && Repo.channels.isEmpty()) { empty.text = err; empty.gone(false) }
             Repo.loadEpg()
         }
@@ -246,6 +267,12 @@ class LiveActivity : AppCompatActivity() {
     }
 
     private var resumeId: String? = null
+    private var restoreId: String? = null
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        (playing?.id ?: resumeId)?.let { outState.putString("playing", it) }
+    }
 
     override fun onPause() {
         super.onPause()

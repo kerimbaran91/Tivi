@@ -55,21 +55,22 @@ class DetailActivity : AppCompatActivity() {
 
         // Backdrop with back button
         val w = resources.displayMetrics.widthPixels
+        val sp = sidePad(16)
         val top = FrameLayout(this).apply { setBackgroundColor(C.cell) }
         backdrop = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         top.addView(backdrop, FrameLayout.LayoutParams(MATCH, MATCH))
         top.addView(android.view.View(this).apply {
             background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(C.bg, Color.TRANSPARENT))
-        }, FrameLayout.LayoutParams(MATCH, w * 9 / 32, Gravity.BOTTOM))
+        }, FrameLayout.LayoutParams(MATCH, minOf(w * 9 / 32, (resources.displayMetrics.heightPixels * 0.22f).toInt()), Gravity.BOTTOM))
         val back = iconButton("back") { finish() }.apply { background = round(this@DetailActivity, Color.parseColor("#88000000"), 22) }
         top.addView(back, FrameLayout.LayoutParams(dp(44), dp(44)).apply { setMargins(dp(8), dp(8), 0, 0) })
         // small, hidden menu: download, play on TV
         val more = iconButton("more") { moreMenu() }.apply { background = round(this@DetailActivity, Color.parseColor("#88000000"), 22) }
         top.addView(more, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.END).apply { setMargins(0, dp(8), dp(8), 0) })
-        col.addView(top, lp(MATCH, w * 9 / 16))
+        col.addView(top, lp(MATCH, minOf(w * 9 / 16, (resources.displayMetrics.heightPixels * 0.45f).toInt())))
 
         // Poster + title
-        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(16), 0, dp(16), 0) }
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(sp, 0, sp, 0) }
         val pFrame = FrameLayout(this).apply { background = round(this@DetailActivity, C.panel, 8); clipToOutline = true }
         poster = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         pFrame.addView(poster, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -83,22 +84,22 @@ class DetailActivity : AppCompatActivity() {
         head.addView(tcol, lp(0, WRAP, 1f))
         col.addView(head)
 
-        buttons = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(18), dp(16), 0) }
+        buttons = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(sp, dp(18), sp, 0) }
         col.addView(buttons)
 
         plot = tv("", 15f, C.txt, lines = 4).apply {
-            setPadding(dp(16), dp(16), dp(16), 0); setLineSpacing(0f, 1.15f)
+            setPadding(sp, dp(16), sp, 0); setLineSpacing(0f, 1.15f)
             setOnClickListener { maxLines = if (maxLines == 4) Int.MAX_VALUE else 4 }
         }
         col.addView(plot)
-        people = tv("", 13f, C.mut, lines = 0).apply { setPadding(dp(16), dp(10), dp(16), 0) }
+        people = tv("", 13f, C.mut, lines = 0).apply { setPadding(sp, dp(10), sp, 0) }
         col.addView(people)
 
         // Seasons and episodes (series only)
         seasonBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(18), 0, 0) }
-        seasonRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(12), 0, dp(12), 0) }
+        seasonRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(sp - dp(4), 0, sp - dp(4), 0) }
         seasonBox.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(seasonRow) })
-        epList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(8), dp(8), 0) }
+        epList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(sp - dp(8), dp(8), sp - dp(8), 0) }
         seasonBox.addView(epList)
         seasonBox.gone(true)
         col.addView(seasonBox)
