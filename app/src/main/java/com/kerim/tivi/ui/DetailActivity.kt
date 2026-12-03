@@ -267,14 +267,24 @@ class DetailActivity : AppCompatActivity() {
             .setItems(labels.toTypedArray()) { _, w -> acts[w]() }.show()
     }
 
+    /** Android 13+: allow notifications once, so the progress bar is visible */
+    private fun askNotif() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 5)
+    }
+
     private fun downloadMovie() {
+        askNotif()
         if (item.url.isBlank() && com.kerim.tivi.data.Repo.store.active()?.type != "xtream") { toast("Film nicht verfügbar"); return }
         val ok = Downloads.start(VodRepo.movieUrl(item), Dl(item.id, 0, "movie", item.name, item.img, "", ext = item.ext.ifBlank { "mp4" }))
         toast(if (ok) "Download gestartet – Fortschritt siehst du in der Benachrichtigung" else "Download konnte nicht gestartet werden", true)
+        if (ok && Downloads.hold) toast("Der Download startet, sobald du nichts mehr schaust", true)
         buildButtons()
     }
 
     private fun downloadEpisode(e: Episode, quiet: Boolean = false) {
+        askNotif()
         val ok = Downloads.start(VodRepo.episodeUrl(e), Dl(e.id, 0, "episode", "${item.name} · S${e.season} E${e.num}", e.img.ifBlank { item.img }, "",
             item.id, item.name, e.season, e.num, e.title, e.ext.ifBlank { "mp4" }))
         if (!quiet) toast(if (ok) "Download gestartet – Fortschritt siehst du in der Benachrichtigung" else "Download konnte nicht gestartet werden", true)

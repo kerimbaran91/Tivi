@@ -1,4 +1,4 @@
-• Downloads: auf der Detailseite oben rechts ⋮ → „herunterladen“ (Folgen: gedrückt halten)
-• Downloads liegen im Ordner Filme/Tivi und spielen auch ohne Internet
-• Einstellungen → Downloads: abspielen, teilen, löschen
-• Auf TV abspielen (Chromecast) – im Player, im Live-TV und im ⋮-Menü
+• Neuer Downloader: Benachrichtigung mit Balken, Prozent und Geschwindigkeit
+• Pause / Fortsetzen / Abbrechen direkt in der Benachrichtigung
+• Download pausiert automatisch, solange du etwas schaust (auch am TV per Chromecast)
+• Mehrere Downloads laden nacheinander

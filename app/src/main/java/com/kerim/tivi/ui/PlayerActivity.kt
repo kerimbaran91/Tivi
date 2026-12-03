@@ -167,6 +167,7 @@ class PlayerActivity : AppCompatActivity() {
                 .setMediaMetadata(MediaMetadata.Builder().setTitle(ch.name).build()).build()
         }
         val idx = intent.getIntExtra("index", 0).coerceIn(0, items.size - 1)
+        Downloads.watching = true
         player?.apply { setMediaItems(items, idx, 0); prepare(); playWhenReady = true }
         titleView.text = list[idx].name
     }
@@ -200,6 +201,8 @@ class PlayerActivity : AppCompatActivity() {
         }
         retries = 0
         msg.visibility = View.GONE
+        // the subscription has one connection: pause downloads while streaming (not for downloaded files)
+        Downloads.watching = !url.startsWith("content://") && !url.startsWith("file://")
         p.setMediaItem(PlayerFactory.item(url), startPos.coerceAtLeast(0))
         p.prepare(); p.playWhenReady = true
     }
@@ -269,7 +272,7 @@ class PlayerActivity : AppCompatActivity() {
         hideBars()
         handler.post(saver)
         // back from the lock screen: live TV continues by itself (at the live point)
-        if (wasPaused && kind == "live") player?.let { p -> p.seekToDefaultPosition(); p.prepare(); p.play() }
+        if (wasPaused && kind == "live") player?.let { p -> Downloads.watching = true; p.seekToDefaultPosition(); p.prepare(); p.play() }
         wasPaused = false
     }
 
@@ -280,6 +283,7 @@ class PlayerActivity : AppCompatActivity() {
         save()
         player?.pause()
         wasPaused = true
+        Downloads.watching = false
     }
 
     override fun onDestroy() {

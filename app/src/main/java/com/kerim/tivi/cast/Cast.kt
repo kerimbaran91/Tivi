@@ -119,16 +119,18 @@ object Cast {
 
     private val listener = object : SessionManagerListener<CastSession> {
         override fun onSessionStarted(s: CastSession, id: String) {
+            com.kerim.tivi.data.Downloads.casting = true
             val m = pending ?: provider?.invoke()
             if (m != null) load(s, m)
         }
         override fun onSessionResumed(s: CastSession, wasSuspended: Boolean) {
+            com.kerim.tivi.data.Downloads.casting = true
             pending?.let { load(s, it) }
         }
         override fun onSessionEnding(s: CastSession) {
             s.remoteMediaClient?.let { c -> save(c.approximateStreamPosition, c.streamDuration) }
         }
-        override fun onSessionEnded(s: CastSession, error: Int) { current = null }
+        override fun onSessionEnded(s: CastSession, error: Int) { current = null; com.kerim.tivi.data.Downloads.casting = false }
         override fun onSessionStarting(s: CastSession) {}
         override fun onSessionStartFailed(s: CastSession, error: Int) { pending = null; toast("Verbindung zum TV fehlgeschlagen") }
         override fun onSessionResuming(s: CastSession, id: String) {}

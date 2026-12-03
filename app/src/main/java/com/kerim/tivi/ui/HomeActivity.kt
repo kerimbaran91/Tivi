@@ -102,6 +102,7 @@ class HomeActivity : AppCompatActivity() {
             lifecycleScope.launch { Repo.loadAccount(true); refresh() }
         refresh()
         UpdateUi.run(this, false)
+        if (!com.kerim.tivi.data.Downloads.hold) com.kerim.tivi.data.Downloads.kick()   // unfinished downloads continue
     }
 
     private fun startLoading() {

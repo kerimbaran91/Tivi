@@ -25,7 +25,7 @@ class DownloadsActivity : AppCompatActivity() {
     private lateinit var list: LinearLayout
     private val h = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
-        override fun run() { build(); if (Downloads.all().any { Downloads.state(it)?.running == true }) h.postDelayed(this, 1500) }
+        override fun run() { build(); if (Downloads.all().any { Downloads.state(it)?.running == true }) h.postDelayed(this, 1000) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,17 +71,25 @@ class DownloadsActivity : AppCompatActivity() {
         val (line, color) = when {
             st == null -> "Datei nicht mehr vorhanden" to C.bad
             st.complete -> "Fertig · ${gb(st.total)}" to C.ok
-            st.failed -> Downloads.reasonText(st.reason) to C.bad
-            st.status == android.app.DownloadManager.STATUS_PAUSED -> "${st.percent} % · ${Downloads.reasonText(st.reason)}" to C.warn
-            else -> (if (st.total > 0) "${st.percent} % · ${gb(st.done)} von ${gb(st.total)}" else "Wird gestartet…") to C.mut
+            st.failed -> st.error.ifBlank { "Fehlgeschlagen" } to C.bad
+            st.paused -> "Pausiert" + (if (st.total > 0) " · ${st.percent} %" else "") to C.warn
+            st.status == Downloads.RUNNING && st.total > 0 ->
+                "${st.percent} % · ${gb(st.done)} von ${gb(st.total)}" + (if (st.speed > 0) " · ${speed(st.speed)}" else "") to C.mut
+            Downloads.hold -> "Wartet – du schaust gerade etwas" to C.warn
+            st.status == Downloads.QUEUED && st.done > 0 -> "Wartet · ${st.percent} %" to C.mut
+            st.status == Downloads.QUEUED -> "In der Warteschlange" to C.mut
+            else -> "Wird gestartet…" to C.mut
         }
         col.addView(tv(line, 13f, color), lp(MATCH, WRAP).apply { topMargin = dp(4) })
-        if (st != null && st.running && st.total > 0) col.addView(progressBar().apply { progress = st.percent * 10 }, lp(MATCH, dp(4)).apply { topMargin = dp(6) })
+        if (st != null && (st.running || st.paused) && st.total > 0) col.addView(progressBar().apply { progress = st.percent * 10 }, lp(MATCH, dp(4)).apply { topMargin = dp(6) })
         addView(col, lp(0, WRAP, 1f))
         addView(iconButton("more") { menu(d) })
         setOnClickListener { if (st?.complete == true) play(d) else menu(d) }
         setOnLongClickListener { menu(d); true }
     }
+
+    private fun speed(b: Long): String = if (b >= 1_048_576L) String.format(Locale.GERMANY, "%.1f MB/s", b / 1_048_576.0)
+        else String.format(Locale.GERMANY, "%d KB/s", b / 1024)
 
     private fun gb(b: Long): String = if (b >= 1_073_741_824L) String.format(Locale.GERMANY, "%.2f GB", b / 1_073_741_824.0)
         else String.format(Locale.GERMANY, "%.0f MB", b / 1_048_576.0)
@@ -93,6 +101,8 @@ class DownloadsActivity : AppCompatActivity() {
             labels.add("Abspielen"); acts.add { play(d) }
             labels.add("Teilen / Öffnen mit…"); acts.add { share(d) }
         }
+        if (st?.running == true) { labels.add("Pausieren"); acts.add { Downloads.pause(d.key); build() } }
+        if (st?.paused == true) { labels.add("Fortsetzen"); acts.add { Downloads.resume(d.key); h.removeCallbacks(tick); h.post(tick) } }
         if (st?.failed == true) { labels.add("Nochmal versuchen"); acts.add { retry(d) } }
         labels.add(if (st?.running == true) "Download abbrechen" else "Löschen"); acts.add { delete(d) }
         AlertDialog.Builder(this).setTitle(d.title).setItems(labels.toTypedArray()) { _, w -> acts[w]() }.show()
@@ -123,6 +133,7 @@ class DownloadsActivity : AppCompatActivity() {
     }
 
     private fun retry(d: Dl) {
+        if (d.url.isNotBlank() && d.dmId == 0L && d.uri.isNotBlank()) { Downloads.resume(d.key); h.removeCallbacks(tick); h.post(tick); return }
         val url = if (d.kind == "episode") VodRepo.episodeUrl(Episode(d.key, d.season, d.ep, d.epTitle, d.ext, "", d.img, 0))
                   else VodRepo.movies.firstOrNull { it.id == d.key }?.let { VodRepo.movieUrl(it) }
                       ?: VodRepo.movieUrl(VodItem(d.key, d.title, d.img, "", "", d.ext, "movie"))

@@ -31,6 +31,7 @@ import androidx.mediarouter.app.MediaRouteButton
 import com.google.android.gms.cast.framework.CastButtonFactory
 import com.kerim.tivi.cast.Cast
 import com.kerim.tivi.data.Channel
+import com.kerim.tivi.data.Downloads
 import com.kerim.tivi.data.Repo
 import kotlinx.coroutines.launch
 
@@ -212,6 +213,7 @@ class LiveActivity : AppCompatActivity() {
             })
         }
         retry.reset()
+        Downloads.watching = true
         playUrl = PlayerFactory.liveUrl(ch.url)
         p.setMediaItem(PlayerFactory.item(playUrl))
         p.prepare(); p.playWhenReady = true
@@ -239,6 +241,7 @@ class LiveActivity : AppCompatActivity() {
 
     private fun releasePlayer() {
         retry.cancel()
+        if (player != null) Downloads.watching = false
         player?.release(); player = null; playerView.player = null
     }
 
