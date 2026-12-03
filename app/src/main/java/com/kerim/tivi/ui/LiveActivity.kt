@@ -27,6 +27,9 @@ import androidx.media3.ui.PlayerView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import coil.load
+import androidx.mediarouter.app.MediaRouteButton
+import com.google.android.gms.cast.framework.CastButtonFactory
+import com.kerim.tivi.cast.Cast
 import com.kerim.tivi.data.Channel
 import com.kerim.tivi.data.Repo
 import kotlinx.coroutines.launch
@@ -88,6 +91,11 @@ class LiveActivity : AppCompatActivity() {
         val fs = iconButton("fullscreen") { openFullscreen() }
         playerBox.addView(fs, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.END or Gravity.BOTTOM).apply { setMargins(0, 0, dp(4), dp(4)) })
         playerBox.setOnClickListener { openFullscreen() }
+        if (Cast.available()) try {
+            val mr = MediaRouteButton(this)
+            CastButtonFactory.setUpMediaRouteButton(applicationContext, mr)
+            playerBox.addView(mr, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.END or Gravity.TOP).apply { setMargins(0, dp(4), dp(4), 0) })
+        } catch (_: Exception) {}
         root.addView(playerBox, lp(MATCH, resources.displayMetrics.widthPixels * 9 / 16))
 
         // Now playing
@@ -238,12 +246,16 @@ class LiveActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        Cast.provider = null; Cast.onStartedOnTv = null
         resumeId = playing?.id
         if (player != null) releasePlayer()
     }
 
     override fun onResume() {
         super.onResume()
+        Cast.provider = { playing?.let { ch -> Cast.Media(PlayerFactory.liveUrl(ch.url), ch.name, "", ch.logo, "", true) } }
+        Cast.onStartedOnTv = { player?.pause() }
+        if (Cast.connected()) return   // TV is playing: no second stream on the phone
         // fullscreen may have switched the channel
         val id = Repo.lastPlayedId ?: resumeId ?: return
         if (playing == null) return
@@ -258,8 +270,9 @@ class LiveActivity : AppCompatActivity() {
         val pid = Repo.store.active()?.id ?: return
         val fav = Repo.store.isFavorite(pid, ch.id)
         AlertDialog.Builder(this).setTitle(ch.name)
-            .setItems(arrayOf(if (fav) "Aus Favoriten entfernen" else "Zu Favoriten hinzufügen", "Vollbild")) { _, w ->
+            .setItems(arrayOf(if (fav) "Aus Favoriten entfernen" else "Zu Favoriten hinzufügen", "Vollbild", "Auf TV abspielen")) { _, w ->
                 when (w) {
+                    2 -> { Repo.store.addRecent(pid, ch.id); Cast.play(this, Cast.Media(PlayerFactory.liveUrl(ch.url), ch.name, "", ch.logo, "", true)) }
                     0 -> { val on = Repo.store.toggleFavorite(pid, ch.id); toast(if (on) "Zu Favoriten hinzugefügt" else "Aus Favoriten entfernt"); showList() }
                     1 -> { playing = null; play(ch); openFullscreen() }
                 }

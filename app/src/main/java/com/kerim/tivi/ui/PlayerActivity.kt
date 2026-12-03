@@ -22,6 +22,10 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import androidx.mediarouter.app.MediaRouteButton
+import com.google.android.gms.cast.framework.CastButtonFactory
+import com.kerim.tivi.cast.Cast
+import com.kerim.tivi.data.Downloads
 import com.kerim.tivi.data.Episode
 import com.kerim.tivi.data.Progress
 import com.kerim.tivi.data.Repo
@@ -93,6 +97,11 @@ class PlayerActivity : AppCompatActivity() {
             visibility = View.GONE
         }
         top.addView(nextBtn)
+        if (Cast.available()) try {
+            val mr = MediaRouteButton(this)
+            CastButtonFactory.setUpMediaRouteButton(applicationContext, mr)
+            top.addView(mr, lp(dp(48), dp(48)).apply { leftMargin = dp(6) })
+        } catch (_: Exception) {}
         root.addView(top, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
 
         msg = tv("", 16f, C.txt, lines = 3).apply {
@@ -180,12 +189,13 @@ class PlayerActivity : AppCompatActivity() {
         val url: String
         if (kind == "episode") {
             val e = currentEpisode() ?: run { finish(); return }
-            url = VodRepo.episodeUrl(e)
+            url = Downloads.uri(e.id)?.toString() ?: VodRepo.episodeUrl(e)
             val sName = VodRepo.queueSeries?.name ?: ""
             titleView.text = "$sName · S${e.season} E${e.num}" + (if (e.title.isNotBlank()) " · ${e.title}" else "")
             nextBtn.visibility = if (qIndex + 1 < VodRepo.queue.size) View.VISIBLE else View.GONE
         } else {
-            url = intent.getStringExtra("url") ?: run { finish(); return }
+            url = intent.getStringExtra("id")?.let { Downloads.uri(it)?.toString() }
+                ?: intent.getStringExtra("url") ?: run { finish(); return }
             titleView.text = intent.getStringExtra("name") ?: ""
         }
         retries = 0
@@ -229,8 +239,33 @@ class PlayerActivity : AppCompatActivity() {
 
     // ---------- Lifecycle ----------
 
+    /** What plays right now – for the Cast button */
+    private fun castMedia(): Cast.Media? {
+        val p = player ?: return null
+        val pos = p.currentPosition
+        return when (kind) {
+            "live" -> Repo.playList.getOrNull(p.currentMediaItemIndex)?.let { ch ->
+                Cast.Media(PlayerFactory.liveUrl(ch.url), ch.name, "", ch.logo, "", true) }
+            "episode" -> {
+                val e = currentEpisode() ?: return null
+                val s = VodRepo.queueSeries ?: return null
+                Cast.Media(VodRepo.episodeUrl(e), "${s.name} · S${e.season} E${e.num}", e.title, e.img.ifBlank { s.img }, e.ext, false, pos,
+                    Progress(e.id, "episode", s.name, s.img, 0, 0, 0, s.id, e.season, e.num, e.title))
+            }
+            else -> {
+                val id = intent.getStringExtra("id") ?: return null
+                val name = intent.getStringExtra("name") ?: ""; val img = intent.getStringExtra("img") ?: ""
+                val movie = VodRepo.movies.firstOrNull { it.id == id }
+                val url = movie?.let { VodRepo.movieUrl(it) } ?: intent.getStringExtra("url") ?: return null
+                Cast.Media(url, name, "", img, movie?.ext ?: "mp4", false, pos, Progress(id, "movie", name, img, 0, 0, 0))
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        Cast.provider = { castMedia() }
+        Cast.onStartedOnTv = { save(); player?.pause(); finish() }
         hideBars()
         handler.post(saver)
         // back from the lock screen: live TV continues by itself (at the live point)
@@ -241,6 +276,7 @@ class PlayerActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(saver)
+        Cast.provider = null; Cast.onStartedOnTv = null
         save()
         player?.pause()
         wasPaused = true

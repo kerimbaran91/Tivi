@@ -15,7 +15,12 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import coil.load
+import androidx.appcompat.app.AlertDialog
+import com.kerim.tivi.cast.Cast
+import com.kerim.tivi.data.Dl
+import com.kerim.tivi.data.Downloads
 import com.kerim.tivi.data.Episode
+import com.kerim.tivi.data.Progress
 import com.kerim.tivi.data.VodItem
 import com.kerim.tivi.data.VodRepo
 import com.kerim.tivi.data.fmtTime
@@ -28,6 +33,7 @@ class DetailActivity : AppCompatActivity() {
     private lateinit var poster: ImageView
     private lateinit var titleView: TextView
     private lateinit var meta: TextView
+    private lateinit var dlInfo: TextView
     private lateinit var buttons: LinearLayout
     private lateinit var plot: TextView
     private lateinit var people: TextView
@@ -57,6 +63,9 @@ class DetailActivity : AppCompatActivity() {
         }, FrameLayout.LayoutParams(MATCH, w * 9 / 32, Gravity.BOTTOM))
         val back = iconButton("back") { finish() }.apply { background = round(this@DetailActivity, Color.parseColor("#88000000"), 22) }
         top.addView(back, FrameLayout.LayoutParams(dp(44), dp(44)).apply { setMargins(dp(8), dp(8), 0, 0) })
+        // small, hidden menu: download, play on TV
+        val more = iconButton("more") { moreMenu() }.apply { background = round(this@DetailActivity, Color.parseColor("#88000000"), 22) }
+        top.addView(more, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.END).apply { setMargins(0, dp(8), dp(8), 0) })
         col.addView(top, lp(MATCH, w * 9 / 16))
 
         // Poster + title
@@ -68,7 +77,9 @@ class DetailActivity : AppCompatActivity() {
         val tcol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM }
         titleView = tv(item.name, 21f, C.txt, true, lines = 3)
         meta = tv("", 14f, C.mut, lines = 3)
+        dlInfo = tv("", 12f, C.mut)
         tcol.addView(titleView); tcol.addView(meta, lp(MATCH, WRAP).apply { topMargin = dp(4) })
+        tcol.addView(dlInfo, lp(MATCH, WRAP).apply { topMargin = dp(3) })
         head.addView(tcol, lp(0, WRAP, 1f))
         col.addView(head)
 
@@ -158,6 +169,10 @@ class DetailActivity : AppCompatActivity() {
 
     private fun buildButtons() {
         buttons.removeAllViews()
+        dlInfo.text = if (item.kind == "movie") Downloads.get(item.id)?.let { d ->
+            Downloads.state(d)?.let { st -> when { st.complete -> "⤓ Heruntergeladen"; st.running -> "⤓ Download ${st.percent} %"; else -> "" } }
+        } ?: "" else ""
+        dlInfo.gone(dlInfo.text.isEmpty())
         fun add(v: android.view.View) = buttons.addView(v, lp(MATCH, WRAP).apply { bottomMargin = dp(10) })
         if (item.kind == "series") {
             if (!seriesLoaded) return
@@ -208,6 +223,83 @@ class DetailActivity : AppCompatActivity() {
             .putExtra("qIndex", episodes.indexOf(e)).putExtra("start", start))
     }
 
+    // ---------- Download / TV (⋮ menu) ----------
+
+    private fun moreMenu() {
+        val labels = ArrayList<String>(); val acts = ArrayList<() -> Unit>()
+        if (item.kind == "movie") {
+            labels.add("Auf TV abspielen"); acts.add { castMovie() }
+            val st = Downloads.get(item.id)?.let { Downloads.state(it) }
+            when {
+                st?.complete == true -> { labels.add("Download löschen"); acts.add { confirmDelete(item.id, item.name) } }
+                st?.running == true -> { labels.add("Download abbrechen"); acts.add { Downloads.remove(item.id); buildButtons(); toast("Download abgebrochen") } }
+                else -> { labels.add("Film herunterladen"); acts.add { downloadMovie() } }
+            }
+        } else {
+            if (!seriesLoaded || episodes.isEmpty()) { toast("Folgen werden noch geladen…"); return }
+            val (ep, pos) = resumeTarget()
+            val e = ep ?: episodes[0]
+            labels.add("Auf TV abspielen · S${e.season} E${e.num}"); acts.add { castEpisode(e, if (ep != null) pos else 0) }
+            val inSeason = episodes.filter { it.season == season }
+            val missing = inSeason.filter { !Downloads.has(it.id) }
+            if (missing.isNotEmpty()) {
+                labels.add("Staffel $season herunterladen (${missing.size} Folgen)")
+                acts.add { missing.forEach { downloadEpisode(it, quiet = true) }; toast("${missing.size} Folgen werden heruntergeladen"); showSeason(season) }
+            }
+        }
+        labels.add("Downloads anzeigen"); acts.add { startActivity(Intent(this, DownloadsActivity::class.java)) }
+        AlertDialog.Builder(this).setItems(labels.toTypedArray()) { _, w -> acts[w]() }.show()
+    }
+
+    private fun episodeMenu(e: Episode) {
+        val labels = ArrayList<String>(); val acts = ArrayList<() -> Unit>()
+        val p = VodRepo.progress(e.id)
+        val start = if (p != null && !VodRepo.isWatched(e.id)) p.pos else 0L
+        labels.add("Abspielen"); acts.add { play(e, start) }
+        labels.add("Auf TV abspielen"); acts.add { castEpisode(e, start) }
+        val st = Downloads.get(e.id)?.let { Downloads.state(it) }
+        when {
+            st?.complete == true -> { labels.add("Download löschen"); acts.add { confirmDelete(e.id, "Folge ${e.num}") } }
+            st?.running == true -> { labels.add("Download abbrechen"); acts.add { Downloads.remove(e.id); showSeason(season) } }
+            else -> { labels.add("Folge herunterladen"); acts.add { downloadEpisode(e) } }
+        }
+        AlertDialog.Builder(this).setTitle("S${e.season} E${e.num} · ${e.title.ifBlank { "Folge ${e.num}" }}")
+            .setItems(labels.toTypedArray()) { _, w -> acts[w]() }.show()
+    }
+
+    private fun downloadMovie() {
+        if (item.url.isBlank() && com.kerim.tivi.data.Repo.store.active()?.type != "xtream") { toast("Film nicht verfügbar"); return }
+        val ok = Downloads.start(VodRepo.movieUrl(item), Dl(item.id, 0, "movie", item.name, item.img, "", ext = item.ext.ifBlank { "mp4" }))
+        toast(if (ok) "Download gestartet – Fortschritt siehst du in der Benachrichtigung" else "Download konnte nicht gestartet werden", true)
+        buildButtons()
+    }
+
+    private fun downloadEpisode(e: Episode, quiet: Boolean = false) {
+        val ok = Downloads.start(VodRepo.episodeUrl(e), Dl(e.id, 0, "episode", "${item.name} · S${e.season} E${e.num}", e.img.ifBlank { item.img }, "",
+            item.id, item.name, e.season, e.num, e.title, e.ext.ifBlank { "mp4" }))
+        if (!quiet) toast(if (ok) "Download gestartet – Fortschritt siehst du in der Benachrichtigung" else "Download konnte nicht gestartet werden", true)
+        showSeason(season)
+    }
+
+    private fun confirmDelete(key: String, name: String) {
+        AlertDialog.Builder(this).setTitle("Download löschen?")
+            .setMessage("$name wird vom Handy gelöscht.")
+            .setPositiveButton("Löschen") { _, _ -> Downloads.remove(key); buildButtons(); if (seriesLoaded) showSeason(season) }
+            .setNegativeButton("Abbrechen", null).show()
+    }
+
+    private fun castMovie() {
+        val p = VodRepo.progress(item.id)
+        val start = if (p != null && !VodRepo.isDone(p)) p.pos else 0L
+        Cast.play(this, Cast.Media(VodRepo.movieUrl(item), item.name, "", item.img, item.ext, false, start,
+            Progress(item.id, "movie", item.name, item.img, 0, 0, 0)))
+    }
+
+    private fun castEpisode(e: Episode, start: Long) {
+        Cast.play(this, Cast.Media(VodRepo.episodeUrl(e), "${item.name} · S${e.season} E${e.num}", e.title, e.img.ifBlank { item.img }, e.ext, false, start,
+            Progress(e.id, "episode", item.name, item.img, 0, 0, 0, item.id, e.season, e.num, e.title)))
+    }
+
     // ---------- Seasons / episodes ----------
 
     private fun buildSeasons() {
@@ -249,11 +341,15 @@ class DetailActivity : AppCompatActivity() {
         addView(frame, lp(dp(128), dp(72)).apply { rightMargin = dp(12) })
         val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
         col.addView(tv("${e.num}. ${e.title.ifBlank { "Folge ${e.num}" }}", 15f, if (isTarget) C.acc else C.txt, true, lines = 2))
-        val info = when {
+        var info = when {
             watched -> "✓ Gesehen"
             p != null && p.dur > 0 -> "Noch ${fmtTime(p.dur - p.pos)}"
             e.durSecs > 0 -> "${e.durSecs / 60} Min."
             else -> ""
+        }
+        Downloads.get(e.id)?.let { d -> Downloads.state(d) }?.let { st ->
+            val t = when { st.complete -> "⤓ Offline"; st.running -> "⤓ ${st.percent} %"; else -> "" }
+            if (t.isNotEmpty()) info = if (info.isEmpty()) t else "$info  ·  $t"
         }
         if (info.isNotEmpty()) col.addView(tv(info, 13f, if (watched) C.ok else C.mut), lp(WRAP, WRAP).apply { topMargin = dp(3) })
         addView(col, lp(0, WRAP, 1f))
@@ -261,9 +357,13 @@ class DetailActivity : AppCompatActivity() {
             val start = if (p != null && !watched) p.pos else 0L
             play(e, start)
         }
+        isLongClickable = true
+        setOnLongClickListener { episodeMenu(e); true }
         layoutParams = lp(MATCH, WRAP).apply { bottomMargin = dp(4) }
     }
 }
+
+// ---------- hidden menu: download / TV ----------
 
 /** "2026-03-12" / "2026" -> "2026" */
 fun yearOf(s: String): String = Regex("(19|20)\\d{2}").find(s)?.value ?: ""

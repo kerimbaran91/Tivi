@@ -11,5 +11,7 @@ class TiviApp : Application() {
         Repo.init(this)
         VodRepo.init(this)
         registerActivityLifecycleCallbacks(ActivityTracker)
+        com.kerim.tivi.data.Downloads.init(this)
+        com.kerim.tivi.cast.Cast.init(this)
     }
 }
