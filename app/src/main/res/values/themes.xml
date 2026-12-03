@@ -5,6 +5,7 @@
         <item name="colorPrimaryDark">#131619</item>
         <item name="colorAccent">#2196F3</item>
         <item name="alertDialogTheme">@style/Theme.Tivi.Dialog</item>
+        <item name="mediaRouteTheme">@style/ThemeOverlay.MediaRouter.Dark</item>
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:statusBarColor">#131619</item>
         <item name="android:navigationBarColor">#131619</item>

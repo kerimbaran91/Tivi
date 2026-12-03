@@ -1,4 +1,1 @@
-• Neuer Downloader: Benachrichtigung mit Balken, Prozent und Geschwindigkeit
-• Pause / Fortsetzen / Abbrechen direkt in der Benachrichtigung
-• Download pausiert automatisch, solange du etwas schaust (auch am TV per Chromecast)
-• Mehrere Downloads laden nacheinander
+• Behoben: „Geräteliste konnte nicht geöffnet werden“ bei „Auf TV abspielen“

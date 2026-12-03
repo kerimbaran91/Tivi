@@ -5,7 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.fragment.app.FragmentActivity
-import androidx.mediarouter.app.MediaRouteChooserDialog
+import android.view.ViewGroup
+import androidx.mediarouter.app.MediaRouteButton
+import com.google.android.gms.cast.framework.CastButtonFactory
 import com.google.android.gms.cast.MediaInfo
 import com.google.android.gms.cast.MediaLoadRequestData
 import com.google.android.gms.cast.MediaMetadata
@@ -49,18 +51,35 @@ object Cast {
 
     fun connected() = session() != null
 
-    /** Plays on the TV; if no TV is connected yet, the device list opens first */
+    /** Plays on the TV; if no TV is connected yet, Google's device list opens first */
     fun play(act: FragmentActivity, m: Media) {
-        val c = ctx ?: run { toast("Chromecast ist auf diesem Handy nicht verfügbar"); return }
+        val a = app ?: return
+        if (ctx == null) { toast("Chromecast ist auf diesem Handy nicht verfügbar"); return }
         val s = session()
         if (s != null) { load(s, m); return }
         pending = m
+        // dry run of the device list: if it would fail, say why instead of crashing the app
+        try { androidx.mediarouter.app.MediaRouteChooserDialog(act).create() } catch (e: Throwable) {
+            pending = null
+            toast("Geräteliste: ${e.javaClass.simpleName} ${e.message ?: ""}")
+            return
+        }
         try {
-            MediaRouteChooserDialog(act).apply {
-                routeSelector = c.mergedSelector ?: return@apply
-                setTitle("Auf TV abspielen")
-            }.show()
-        } catch (e: Exception) { pending = null; toast("Geräteliste konnte nicht geöffnet werden") }
+            // Google's own Cast button opens the official device list (robust on all phones).
+            // It has to be attached to the screen, so an invisible one is added for a moment.
+            val root = act.findViewById<ViewGroup>(android.R.id.content)
+            val btn = MediaRouteButton(act).apply { alpha = 0f }
+            CastButtonFactory.setUpMediaRouteButton(a, btn)
+            root.addView(btn, ViewGroup.LayoutParams(1, 1))
+            btn.post {
+                val shown = try { btn.showDialog() } catch (e: Exception) { toast("Geräteliste: ${e.javaClass.simpleName} ${e.message ?: ""}"); true }
+                if (!shown) toast("Kein Fernseher gefunden – ist der TV an und im selben WLAN?")
+                btn.postDelayed({ try { root.removeView(btn) } catch (_: Exception) {} }, 500)
+            }
+        } catch (e: Exception) {
+            pending = null
+            toast("Geräteliste: ${e.javaClass.simpleName} ${e.message ?: ""}")
+        }
     }
 
     private fun mime(m: Media): Pair<String, String> {
