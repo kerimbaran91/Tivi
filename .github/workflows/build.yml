@@ -29,7 +29,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
-          name: Tivi ${{ env.VER }}
+          name: tivi ${{ env.VER }}
           files: Tivi_v*.apk
           body_path: changes.txt
           make_latest: true

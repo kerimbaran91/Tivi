@@ -115,7 +115,7 @@ object Downloads {
     /** Safe file name: "Name.mp4", "Serie S01E03.mkv" */
     fun fileName(d: Dl): String {
         val base = if (d.kind == "episode") d.seriesName + String.format(java.util.Locale.ROOT, " S%02dE%02d", d.season, d.ep) else d.title
-        val clean = base.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), " ").replace(Regex("\\s+"), " ").trim().take(90).ifBlank { "Tivi" }
+        val clean = base.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), " ").replace(Regex("\\s+"), " ").trim().take(90).ifBlank { "tivi" }
         return "$clean.${d.ext.ifBlank { "mp4" }}"
     }
 
@@ -172,12 +172,12 @@ object Downloads {
             val v = ContentValues().apply {
                 put(MediaStore.Video.Media.DISPLAY_NAME, d.file)
                 put(MediaStore.Video.Media.MIME_TYPE, mime(d))
-                put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Tivi")
+                put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/tivi")
                 put(MediaStore.Video.Media.IS_PENDING, 1)
             }
             app.contentResolver.insert(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), v)
         } else {
-            val dir = File(app.getExternalFilesDir(Environment.DIRECTORY_MOVIES), "Tivi").apply { mkdirs() }
+            val dir = File(app.getExternalFilesDir(Environment.DIRECTORY_MOVIES), "tivi").apply { mkdirs() }
             Uri.fromFile(File(dir, d.file))
         }
     } catch (e: Exception) { null }
