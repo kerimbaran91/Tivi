@@ -40,7 +40,7 @@ class AddPlaylistActivity : AppCompatActivity() {
         outer.addView(topBar(if (editing != null) "Playlist bearbeiten" else "Playlist hinzufügen", back = !first).first)
         val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(sidePad(16), dp(4), sidePad(16), dp(24)) }
 
-        if (first) form.addView(tv("Willkommen bei tivi! Trag die Zugangsdaten deines Anbieters ein.", 15f, C.mut, lines = 0),
+        if (first) form.addView(tv("Willkommen bei Tivi! Trag die Zugangsdaten deines Anbieters ein.", 15f, C.mut, lines = 0),
             lp(MATCH, WRAP).apply { bottomMargin = dp(16) })
 
         // Xtream / M3U switch

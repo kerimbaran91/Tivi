@@ -49,7 +49,7 @@ class DownloadsActivity : AppCompatActivity() {
             })
             return
         }
-        list.addView(tv("Gespeichert im Ordner Filme/tivi – auch im Dateimanager zu finden.", 13f, C.dim, lines = 0).apply { setPadding(dp(6), dp(4), dp(6), dp(10)) })
+        list.addView(tv("Gespeichert im Ordner Filme/Tivi – auch im Dateimanager zu finden.", 13f, C.dim, lines = 0).apply { setPadding(dp(6), dp(4), dp(6), dp(10)) })
         all.forEach { d -> list.addView(row(d), lp(MATCH, WRAP).apply { bottomMargin = dp(6) }) }
     }
 

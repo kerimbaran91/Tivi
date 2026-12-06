@@ -59,7 +59,7 @@ object UpdateUi {
         val notes = rel.notes.lines().map { it.trim() }.filter { it.isNotEmpty() }.take(12).joinToString("\n")
         AlertDialog.Builder(act)
             .setTitle("Neue Version verfügbar")
-            .setMessage("${rel.name} ist da$size.\nDu hast tivi ${BuildConfig.VERSION_NAME}." + if (notes.isNotEmpty()) "\n\n$notes" else "")
+            .setMessage("${rel.name} ist da$size.\nDu hast Tivi ${BuildConfig.VERSION_NAME}." + if (notes.isNotEmpty()) "\n\n$notes" else "")
             .setPositiveButton("Jetzt aktualisieren") { _, _ -> download(act, rel) }
             .setNegativeButton("Später") { _, _ -> skippedCode = rel.code; busy = false }
             .setOnCancelListener { skippedCode = rel.code; busy = false }
@@ -117,7 +117,7 @@ object UpdateUi {
             val front = ActivityTracker.visible() ?: run { busy = false; return }
             AlertDialog.Builder(front)
                 .setTitle("Einmalige Erlaubnis")
-                .setMessage("Damit tivi sich selbst aktualisieren kann, erlaube im nächsten Fenster „Apps aus dieser Quelle zulassen“ und geh dann zurück. Das Update wird danach automatisch installiert.")
+                .setMessage("Damit Tivi sich selbst aktualisieren kann, erlaube im nächsten Fenster „Apps aus dieser Quelle zulassen“ und geh dann zurück. Das Update wird danach automatisch installiert.")
                 .setPositiveButton("Einstellungen öffnen") { _, _ -> Updater.openInstallPermission(front) }
                 .setNegativeButton("Später") { _, _ -> waitingFile = null; busy = false }
                 .setCancelable(false)

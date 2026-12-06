@@ -32,7 +32,7 @@ class SettingsActivity : AppCompatActivity() {
         val st = Repo.store
         section("Allgemein")
         row("list", "Playlists", Repo.store.active()?.name ?: "Keine Playlist") { startActivity(Intent(this, PlaylistActivity::class.java)) }
-        row("down", "Downloads", "Heruntergeladene Filme und Folgen (Ordner Filme/tivi)") { startActivity(Intent(this, DownloadsActivity::class.java)) }
+        row("down", "Downloads", "Heruntergeladene Filme und Folgen (Ordner Filme/Tivi)") { startActivity(Intent(this, DownloadsActivity::class.java)) }
         row("sync", "Sender, Filme und Serien neu laden", "Holt die aktuellen Listen vom Anbieter") { reload() }
         row("history", "Verlauf löschen", "Leert die Verlauf-Liste bei Filmen und Serien") { clearHistory() }
         section("Wiedergabe")
@@ -50,7 +50,7 @@ class SettingsActivity : AppCompatActivity() {
         }
         section("App")
         row("down", "Nach Updates suchen", "Lädt neue Versionen direkt in die App") { UpdateUi.run(this, true) }
-        row("info", "Version", "tivi ${BuildConfig.VERSION_NAME}") {}
+        row("info", "Version", "Tivi ${BuildConfig.VERSION_NAME}") {}
     }
 
     private fun section(t: String) {
