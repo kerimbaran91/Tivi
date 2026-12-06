@@ -41,7 +41,12 @@ class HomeActivity : AppCompatActivity() {
             setPadding(dp(4), dp(4), dp(4), dp(4))
             setOnClickListener { startActivity(Intent(this@HomeActivity, PlaylistActivity::class.java)) }
         }
-        titles.addView(tv("Tivi", 28f, C.txt, true))
+        // logo lettering: "ti" white, "vi" blue (like the app icon)
+        titles.addView(tv("", 30f, C.txt, true).apply {
+            text = android.text.SpannableString("tivi").apply {
+                setSpan(android.text.style.ForegroundColorSpan(C.acc), 2, 4, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        })
         plName = tv("", 14f, C.mut)
         titles.addView(plName)
         head.addView(titles, lp(0, WRAP, 1f))

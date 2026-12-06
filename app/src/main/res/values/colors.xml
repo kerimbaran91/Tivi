@@ -2,4 +2,5 @@
 <resources>
     <color name="bg">#131619</color>
     <color name="black">#000000</color>
+    <color name="ic_bg">#22262A</color>
 </resources>
